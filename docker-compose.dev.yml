@@ -1,14 +1,63 @@
-# Solo la base de datos, para desarrollar en local con `npm run dev:api` y `npm run dev:web`
+# Desarrollo local 100 % en Docker: PostgreSQL + API (tsx watch) + web (Vite con recarga en caliente)
+# Uso: docker compose -f docker-compose.dev.yml up
+# Variables: .env.dev (copia de .env.dev.example)
+name: sorteo-fiis-dev
+
+x-node: &node
+  image: node:22-bookworm-slim
+  working_dir: /app
+  env_file: .env.dev
+  volumes:
+    - .:/app
+    # node_modules propios del contenedor (Linux), separados de los de Windows
+    - node_modules:/app/node_modules
+    - node_modules_api:/app/apps/api/node_modules
+    - node_modules_web:/app/apps/web/node_modules
+
 services:
   db:
     image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: sorteo
-      POSTGRES_USER: sorteo
-      POSTGRES_PASSWORD: sorteo
+    env_file: .env.dev
     ports:
-      - "5432:5432"
+      - "${DB_PORT_HOST:-5432}:5432"
     volumes:
       - db-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      retries: 20
+
+  # Instala dependencias una vez antes de arrancar api y web
+  install:
+    <<: *node
+    command: npm install --no-audit --no-fund
+
+  api:
+    <<: *node
+    command: npx tsx watch src/server.ts
+    working_dir: /app/apps/api
+    depends_on:
+      db:
+        condition: service_healthy
+      install:
+        condition: service_completed_successfully
+    ports:
+      - "3000:3000"
+
+  web:
+    <<: *node
+    command: npx vite --host 0.0.0.0
+    working_dir: /app/apps/web
+    depends_on:
+      install:
+        condition: service_completed_successfully
+      api:
+        condition: service_started
+    ports:
+      - "5173:5173"
+
 volumes:
   db-dev:
+  node_modules:
+  node_modules_api:
+  node_modules_web:

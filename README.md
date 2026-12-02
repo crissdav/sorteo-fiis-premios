@@ -116,10 +116,11 @@ sorteo-fiis-premios/
 ├─ docs/capturas/
 ├─ Dockerfile
 ├─ docker-compose.yml             producción (app + db + caddy)
-├─ docker-compose.dev.yml         solo PostgreSQL para desarrollo
+├─ docker-compose.dev.yml         desarrollo: db + api + web con recarga en caliente
 ├─ Caddyfile
 ├─ DEPLOY.md                      guía de despliegue en AWS
-└─ .env.example
+├─ .env.dev.example               variables para desarrollo local
+└─ .env.example                   variables para producción
 ```
 
 ### Modelo de datos
@@ -153,33 +154,33 @@ Eventos en tiempo real: `pantalla:anuncio`, `sorteo:resultado`, `sorteo:anulado`
 
 ## Desarrollo local
 
-Requisitos: **Node.js 22** y **Docker Desktop** (solo para PostgreSQL).
+Todo corre en Docker; solo necesitas **Docker Desktop** (no hace falta instalar Node.js).
 
 ```bash
-npm install
-docker compose -f docker-compose.dev.yml up -d     # PostgreSQL en localhost:5432
-copy .env.example .env                             # macOS/Linux: cp .env.example .env
+copy .env.dev.example .env.dev                     # macOS/Linux: cp .env.dev.example .env.dev
+docker compose -f docker-compose.dev.yml up -d
 ```
 
-En `.env` deja estas líneas para desarrollo:
+| Servicio | URL |
+|---|---|
+| Panel | http://localhost:5173/admin (PIN `1234`) |
+| Proyector | http://localhost:5173/pantalla |
+| API | http://localhost:3000/api/salud |
+| PostgreSQL | `localhost:5432`, usuario/clave/base `sorteo` |
 
-```
-DATABASE_URL=postgres://sorteo:sorteo@localhost:5432/sorteo
-ADMIN_PIN=1234
-JWT_SECRET=desarrollo
-```
-
-En dos terminales:
+La API y la web se recargan solas al guardar cambios. Comandos útiles:
 
 ```bash
-npm run dev:api     # API en http://localhost:3000
-npm run dev:web     # http://localhost:5173/admin  y  http://localhost:5173/pantalla
+docker compose -f docker-compose.dev.yml logs -f api web        # ver logs
+docker compose -f docker-compose.dev.yml up -d --force-recreate install api web  # tras cambiar package.json
+docker compose -f docker-compose.dev.yml down                    # detener (conserva datos)
+docker compose -f docker-compose.dev.yml down -v                 # detener y borrar la BD
 ```
 
-Para probar solo el lector con un PDF:
+Para probar solo el lector con un PDF (cópialo dentro del proyecto):
 
 ```bash
-npm run test:parser -w apps/api -- ruta/al/reporte-asistencia.pdf
+docker compose -f docker-compose.dev.yml exec api npx tsx src/scripts/test-parser.ts ../../reporte-asistencia.pdf
 ```
 
 ## Despliegue
