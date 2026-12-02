@@ -70,7 +70,7 @@ Total ~US$ 20/mes, cobrado por hora. Si el servidor existe solo unos días alred
 | **Name and tags** | `sorteo-fiis` |
 | **Application and OS Images** | **Ubuntu** → **Ubuntu Server 24.04 LTS (HVM), SSD Volume Type** → arquitectura **64-bit (x86)** |
 | **Instance type** | **`t3.small`**. Si tu cuenta muestra tipos *Free tier eligible*, elige uno con esa marca y **2 GiB** de memoria. Con 1 GiB (`t3.micro`) hay que activar swap (paso 6) |
-| **Key pair (login)** | **Create new key pair** → nombre `sorteo-fiis` → tipo **ED25519** → formato **.pem** → **Create key pair**. Mueve el archivo descargado a `C:\Users\<tu-usuario>\.ssh\sorteo-fiis.pem` |
+| **Key pair (login)** | **Create new key pair** → nombre `sorteo-fiis` → tipo **ED25519** → formato **.pem** → **Create key pair**. Mueve el archivo descargado a `C:\claves-aws\sorteo-fiis.pem` |
 | **Network settings** → **Edit** | ver abajo |
 | **Configure storage** | **20 GiB**, tipo **gp3** |
 
@@ -110,7 +110,7 @@ En **PowerShell** de tu PC:
 
 ```powershell
 # 1. Solo tu usuario puede leer la llave (OpenSSH lo exige)
-icacls "$env:USERPROFILE\.ssh\sorteo-fiis.pem" /inheritance:r /grant:r "$($env:USERNAME):R"
+icacls "C:\claves-aws\sorteo-fiis.pem" /inheritance:r /grant:r "$($env:USERNAME):R"
 
 # 2. Atajo para no escribir la IP ni la llave cada vez
 Add-Content "$env:USERPROFILE\.ssh\config" @"
@@ -118,7 +118,7 @@ Add-Content "$env:USERPROFILE\.ssh\config" @"
 Host sorteo-fiis
     HostName TU_IP
     User ubuntu
-    IdentityFile ~/.ssh/sorteo-fiis.pem
+    IdentityFile C:/claves-aws/sorteo-fiis.pem
 "@
 
 # 3. Conectarse (la primera vez responde "yes")
@@ -360,7 +360,7 @@ docker compose up -d
 | Síntoma | Causa probable | Solución |
 |---|---|---|
 | `ssh: connect … timed out` | tu IP pública cambió | actualiza la regla SSH a **My IP** (sección 13) |
-| `Permission denied (publickey)` | permisos o ruta del `.pem` | repite el `icacls` del paso 5; revisa `IdentityFile` en `~/.ssh/config` |
+| `Permission denied (publickey)` | permisos o ruta del `.pem` | repite el `icacls` del paso 5; revisa que `IdentityFile` en `~/.ssh/config` sea `C:/claves-aws/sorteo-fiis.pem` |
 | `WARNING: UNPROTECTED PRIVATE KEY FILE!` | el `.pem` lo pueden leer otros usuarios | repite el `icacls` del paso 5 |
 | La compilación se corta o el servidor se congela | poca memoria | activa el swap (paso 6) o usa `t3.small` |
 | Caddy: `challenge failed` / sin certificado | el DNS aún no apunta a `TU_IP`, o el puerto 80 está cerrado | verifica `Resolve-DnsName` y las reglas 80/443; luego `docker compose restart caddy` **una sola vez** |
