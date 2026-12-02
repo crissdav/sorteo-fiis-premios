@@ -2,3 +2,8 @@
 	encode gzip zstd
 	reverse_proxy app:3000
 }
+
+# www.dominio → dominio (GoDaddy crea el registro "www" por defecto)
+www.{$DOMINIO} {
+	redir https://{$DOMINIO}{uri} permanent
+}
