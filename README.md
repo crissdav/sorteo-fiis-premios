@@ -4,7 +4,7 @@ Plataforma web para sortear premios entre los asistentes del **VIII Ciclo de Con
 
 Solo participan quienes estuvieron **presentes**. La lista no se escribe a mano: se obtiene del PDF de asistencia que exporta la plataforma del Ciclo.
 
-![Pantalla del proyector con los ganadores](docs/capturas/5-pantalla-ganadores.png)
+![Pantalla del proyector con los ganadores](docs/mockup/5-pantalla-ganadores.png)
 
 ## ¿Qué problema resuelve?
 
@@ -38,13 +38,13 @@ flowchart LR
 
 | Lectura del PDF | Premios |
 |---|---|
-| ![Revisión de la lectura del PDF](docs/capturas/1-lectura-pdf.png) | ![Gestión de premios](docs/capturas/2-premios.png) |
+| ![Revisión de la lectura del PDF](docs/mockup/1-lectura-pdf.png) | ![Gestión de premios](docs/mockup/2-premios.png) |
 
 | Panel de sorteo | Anuncio en el proyector |
 |---|---|
-| ![Panel para sortear](docs/capturas/3-sortear.png) | ![Anuncio del premio en la pantalla](docs/capturas/4-pantalla-anuncio.png) |
+| ![Panel para sortear](docs/mockup/3-sortear.png) | ![Anuncio del premio en la pantalla](docs/mockup/4-pantalla-anuncio.png) |
 
-> Las capturas usan nombres y documentos ficticios.
+> Los mockups usan nombres y documentos ficticios.
 
 ## Características
 
@@ -113,7 +113,7 @@ sorteo-fiis-premios/
 │  └─ web/src/
 │     ├─ admin/                   Sortear · Premios · Asistencia · Historial
 │     └─ pantalla/                vista del proyector
-├─ docs/capturas/
+├─ docs/mockup/                  mockups de las pantallas
 ├─ Dockerfile
 ├─ docker-compose.yml             producción (app + db + caddy)
 ├─ docker-compose.dev.yml         desarrollo: db + api + web con recarga en caliente
