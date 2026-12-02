@@ -1,0 +1,206 @@
+# Sorteo FIIS
+
+Plataforma web para sortear premios entre los asistentes del **VIII Ciclo de Conferencias y Talleres FIIS 2026**, organizado por la Facultad de Ingeniería en Informática y Sistemas de la Universidad Nacional Agraria de la Selva (UNAS), Tingo María.
+
+Solo participan quienes estuvieron **presentes**. La lista no se escribe a mano: se obtiene del PDF de asistencia que exporta la plataforma del Ciclo.
+
+![Pantalla del proyector con los ganadores](docs/capturas/5-pantalla-ganadores.png)
+
+## ¿Qué problema resuelve?
+
+En un evento con más de un centenar de participantes y varios premios, sortear a mano trae problemas:
+
+- copiar la lista de asistentes y filtrar a los presentes toma tiempo y provoca errores,
+- es fácil perder la cuenta de cuántas unidades quedan de cada premio,
+- si un ganador ya se fue, no hay una forma ordenada de elegir a otra persona,
+- al final no queda constancia de quién ganó qué.
+
+Sorteo FIIS automatiza todo el proceso. Lee el PDF, mantiene el stock de cada premio, elige a los ganadores con aleatoriedad criptográfica, los muestra en el proyector y registra cada sorteo en un acta.
+
+## ¿Cómo funciona?
+
+```mermaid
+flowchart LR
+    A[PDF de asistencia<br/>del día] -->|se sube en /admin| B[Lectura y revisión<br/>solo “Presente”]
+    B --> C[Presentes del día]
+    D[Premios y stock] --> E{Sortear<br/>premio + cantidad}
+    C --> E
+    E -->|descuenta stock| D
+    E -->|tiempo real| F[/pantalla<br/>proyector/]
+    E --> G[Historial y<br/>acta CSV]
+```
+
+1. **Cargar asistencia.** El organizador sube el PDF del día. El sistema lee la tabla, se queda con las personas en estado *Presente* y compara su conteo con el resumen del propio PDF antes de confirmar.
+2. **Registrar premios.** Cada premio se registra con su nombre y la cantidad disponible (por ejemplo, *Polo del Ciclo FIIS × 10*).
+3. **Sortear.** Se elige el premio en un desplegable y cuántas unidades se sortean. Nunca se puede pedir más de lo que queda en stock.
+4. **Mostrar en el proyector.** La pantalla anuncia el premio, hace girar los nombres y revela a los ganadores uno por uno.
+5. **Registrar.** Cada sorteo queda en el historial. Al final se descarga el acta en CSV.
+
+| Lectura del PDF | Premios |
+|---|---|
+| ![Revisión de la lectura del PDF](docs/capturas/1-lectura-pdf.png) | ![Gestión de premios](docs/capturas/2-premios.png) |
+
+| Panel de sorteo | Anuncio en el proyector |
+|---|---|
+| ![Panel para sortear](docs/capturas/3-sortear.png) | ![Anuncio del premio en la pantalla](docs/capturas/4-pantalla-anuncio.png) |
+
+> Las capturas usan nombres y documentos ficticios.
+
+## Características
+
+- **Lectura automática del PDF** de asistencia de la plataforma del Ciclo, sin OCR ni copiar a mano. Usa el DNI como identificador único y avisa si algo no cuadra (filas faltantes, documentos repetidos, diferencias con el resumen).
+- **Un sorteo por día.** Cada día del evento tiene su propio PDF y su propia lista de presentes.
+- **Stock general por premio.** Se descuenta en cada sorteo dentro de una transacción, así ni dos clics simultáneos pueden sobrepasarlo.
+- **Ganadores distintos en cada sorteo.** Una persona puede volver a ganar en sorteos posteriores.
+- **Reemplazar a un ganador ausente** con el botón *“No está, volver a sortear”*, sin alterar el stock.
+- **Anular un sorteo** devuelve sus unidades al stock.
+- **Pantalla para el proyector** sincronizada en tiempo real, en pantalla completa y con el documento parcialmente oculto (`Doc. ••••5610`).
+- **Acta del sorteo** en CSV, lista para abrir en Excel.
+- **Acceso protegido** al panel de administración con PIN. La pantalla del proyector es pública y solo de lectura.
+
+## Reglas del sorteo
+
+| Regla | Comportamiento |
+|---|---|
+| Quién participa | Las personas en estado *Presente* en el PDF del día elegido |
+| Ganadores en un mismo sorteo | Siempre personas distintas |
+| Ganar varias veces | Permitido, en sorteos diferentes |
+| Stock | Cada sorteo descuenta la cantidad sorteada; no se puede pedir más de lo disponible |
+| Anular sorteo | Devuelve la cantidad al stock |
+| Ganador ausente | Se sortea a otra persona presente del mismo día (sin repetir ganadores de ese sorteo) |
+| Volver a subir el PDF de un día | Reemplaza la asistencia de ese día; los sorteos ya hechos se conservan |
+| Aleatoriedad | `crypto.randomInt` + Fisher-Yates en el servidor; el navegador no decide quién gana |
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    subgraph Navegador
+      ADM["/admin<br/>React"]
+      PAN["/pantalla<br/>React"]
+    end
+    subgraph Servidor
+      CAD[Caddy<br/>HTTPS] --> API[Fastify + Socket.IO<br/>Node.js 22]
+      API --> PDF[pdfjs-dist<br/>lector del PDF]
+      API --> DB[(PostgreSQL 16)]
+    end
+    ADM -- REST + JWT --> CAD
+    PAN -- WebSocket --> CAD
+```
+
+| Capa | Tecnología |
+|---|---|
+| Frontend | React 19, Vite, TypeScript, TanStack Query, Socket.IO client |
+| Backend | Node.js 22, Fastify 5, TypeScript, Zod |
+| Lectura del PDF | `pdfjs-dist`: reconstruye la tabla por coordenadas y valida contra el “Resumen” |
+| Tiempo real | Socket.IO (panel de administración → pantalla del proyector) |
+| Base de datos | PostgreSQL 16 con `pg` y migraciones versionadas (se aplican al iniciar) |
+| Seguridad | PIN de administrador + JWT; límite de intentos de acceso |
+| Despliegue | Docker Compose: app + PostgreSQL + Caddy (HTTPS automático con Let's Encrypt) en AWS EC2 |
+
+### Estructura del repositorio
+
+```
+sorteo-fiis-premios/
+├─ apps/
+│  ├─ api/src/
+│  │  ├─ pdf/parseAsistencia.ts   lector del PDF de asistencia
+│  │  ├─ routes/asistencia.ts     importaciones, días y participantes
+│  │  ├─ routes/premios.ts        premios y stock
+│  │  ├─ routes/sorteos.ts        sortear, anular, reemplazar, acta CSV, pantalla
+│  │  ├─ db.ts                    conexión, transacciones y migraciones
+│  │  └─ server.ts
+│  └─ web/src/
+│     ├─ admin/                   Sortear · Premios · Asistencia · Historial
+│     └─ pantalla/                vista del proyector
+├─ docs/capturas/
+├─ Dockerfile
+├─ docker-compose.yml             producción (app + db + caddy)
+├─ docker-compose.dev.yml         solo PostgreSQL para desarrollo
+├─ Caddyfile
+├─ DEPLOY.md                      guía de despliegue en AWS
+└─ .env.example
+```
+
+### Modelo de datos
+
+```
+participante (documento PK, tipo_documento, nombre)
+importacion  (id, dia, archivo, presentes, advertencias, filas, estado)
+asistencia   (dia, documento → participante, estado, importacion_id)   PK (dia, documento)
+premio       (id, nombre, descripcion, stock_total, stock_disponible)
+sorteo       (id, premio_id → premio, dia, cantidad, pool, anulado)
+ganador      (id, sorteo_id → sorteo, documento, nombre, orden, reemplazado)
+```
+
+### API
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/auth/login` | Ingresa con el PIN y devuelve un token |
+| POST | `/api/importaciones` | Sube el PDF y devuelve la vista previa |
+| POST | `/api/importaciones/:id/confirmar` | Usa esa asistencia para el día |
+| GET | `/api/dias` · `/api/participantes` | Resumen por día y lista de participantes |
+| GET/POST/PATCH/DELETE | `/api/premios` | Gestión de premios y stock |
+| POST | `/api/sorteos` | Sortea `{ premioId, cantidad, dia }` |
+| POST | `/api/sorteos/:id/anular` | Anula y devuelve el stock |
+| POST | `/api/ganadores/:id/reemplazar` | Sortea un reemplazo para un ganador ausente |
+| GET | `/api/sorteos` · `/api/sorteos/export.csv` | Historial y acta |
+| POST | `/api/pantalla/anuncio` · `/api/pantalla/limpiar` | Controla la pantalla del proyector |
+| GET | `/api/pantalla/estado` | Último sorteo (público, para la pantalla) |
+
+Eventos en tiempo real: `pantalla:anuncio`, `sorteo:resultado`, `sorteo:anulado`, `ganador:reemplazado`, `premios:actualizados`, `asistencia:actualizada`.
+
+## Desarrollo local
+
+Requisitos: **Node.js 22** y **Docker Desktop** (solo para PostgreSQL).
+
+```bash
+npm install
+docker compose -f docker-compose.dev.yml up -d     # PostgreSQL en localhost:5432
+copy .env.example .env                             # macOS/Linux: cp .env.example .env
+```
+
+En `.env` deja estas líneas para desarrollo:
+
+```
+DATABASE_URL=postgres://sorteo:sorteo@localhost:5432/sorteo
+ADMIN_PIN=1234
+JWT_SECRET=desarrollo
+```
+
+En dos terminales:
+
+```bash
+npm run dev:api     # API en http://localhost:3000
+npm run dev:web     # http://localhost:5173/admin  y  http://localhost:5173/pantalla
+```
+
+Para probar solo el lector con un PDF:
+
+```bash
+npm run test:parser -w apps/api -- ruta/al/reporte-asistencia.pdf
+```
+
+## Despliegue
+
+El paso a paso para AWS (EC2, Elastic IP, dominio, DNS y HTTPS) está en **[DEPLOY.md](DEPLOY.md)**. En resumen:
+
+```bash
+cp .env.example .env      # DOMINIO, POSTGRES_PASSWORD, ADMIN_PIN, JWT_SECRET
+docker compose up -d --build
+```
+
+## Uso durante el evento
+
+1. En la laptop conectada al proyector abre `https://TU-DOMINIO/pantalla` y pulsa **Pantalla completa**.
+2. Desde otra laptop o un celular entra a `https://TU-DOMINIO/admin` con el PIN.
+3. **Asistencia** → sube el PDF del día → verifica que los presentes coincidan con el resumen → **Usar para el día N**.
+4. **Premios** → agrega cada premio con su cantidad.
+5. **Sortear** → elige el premio y la cantidad → **Mostrar en pantalla** → **Sortear**.
+6. Si un ganador no está, usa **No está, volver a sortear**.
+7. Al cerrar el día: **Historial → Descargar acta (CSV)**.
+
+## Autor
+
+Desarrollado por **Cristopher Leandro Dávila Isidro** ([@crissdav](https://github.com/crissdav)), estudiante de la Facultad de Ingeniería en Informática y Sistemas — UNAS.
