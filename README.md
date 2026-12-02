@@ -51,7 +51,7 @@ flowchart LR
 - **Lectura automática del PDF** de asistencia de la plataforma del Ciclo, sin OCR ni copiar a mano. Usa el DNI como identificador único y avisa si algo no cuadra (filas faltantes, documentos repetidos, diferencias con el resumen).
 - **Un sorteo por día.** Cada día del evento tiene su propio PDF y su propia lista de presentes.
 - **Stock general por premio.** Se descuenta en cada sorteo dentro de una transacción, así ni dos clics simultáneos pueden sobrepasarlo.
-- **Ganadores distintos en cada sorteo.** Una persona puede volver a ganar en sorteos posteriores.
+- **Un premio por persona.** Nadie gana dos veces el mismo premio, pero sí puede ganar premios distintos.
 - **Reemplazar a un ganador ausente** con el botón *“No está, volver a sortear”*, sin alterar el stock.
 - **Anular un sorteo** devuelve sus unidades al stock.
 - **Pantalla para el proyector** sincronizada en tiempo real, en pantalla completa y con el documento parcialmente oculto (`Doc. ••••5610`).
@@ -64,10 +64,11 @@ flowchart LR
 |---|---|
 | Quién participa | Las personas en estado *Presente* en el PDF del día elegido |
 | Ganadores en un mismo sorteo | Siempre personas distintas |
-| Ganar varias veces | Permitido, en sorteos diferentes |
+| Mismo premio | Una persona no lo gana dos veces, aunque se sortee en varias rondas |
+| Premios distintos | Una persona puede ganar varios premios diferentes |
 | Stock | Cada sorteo descuenta la cantidad sorteada; no se puede pedir más de lo disponible |
 | Anular sorteo | Devuelve la cantidad al stock |
-| Ganador ausente | Se sortea a otra persona presente del mismo día (sin repetir ganadores de ese sorteo) |
+| Ganador ausente | Se sortea a otra persona presente que aún no ganó ese premio; quien no estaba puede volver a participar por él |
 | Volver a subir el PDF de un día | Reemplaza la asistencia de ese día; los sorteos ya hechos se conservan |
 | Aleatoriedad | `crypto.randomInt` + Fisher-Yates en el servidor; el navegador no decide quién gana |
 

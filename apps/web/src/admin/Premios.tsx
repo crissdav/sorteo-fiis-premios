@@ -19,7 +19,7 @@ export function PaginaPremios() {
       {isLoading && <p className="tenue">Cargando…</p>}
       {premios && !premios.length && <p className="tenue">Todavía no hay premios.</p>}
       {!!premios?.length && (
-        <table className="tabla">
+        <table className="tabla responsiva">
           <thead>
             <tr>
               <th>Premio</th>
@@ -31,13 +31,13 @@ export function PaginaPremios() {
           <tbody>
             {premios.map((p) => (
               <tr key={p.id} className={p.stockDisponible === 0 ? 'agotado' : ''}>
-                <td>
+                <td className="celda-titulo">
                   <strong>{p.nombre}</strong>
                   {p.stockDisponible === 0 && <span className="etiqueta alerta en-linea">Agotado</span>}
                   {p.descripcion && <span className="tenue bloque">{p.descripcion}</span>}
                 </td>
-                <td className="num">{p.stockTotal}</td>
-                <td className="num">{p.entregados}</td>
+                <td className="num" data-label="Cantidad">{p.stockTotal}</td>
+                <td className="num" data-label="Sorteados">{p.entregados}</td>
                 <td className="acciones-fila">
                   <button className="btn texto" onClick={() => setHoja(p)}>Editar</button>
                   <button className="btn texto peligro-texto" onClick={() => eliminar(p)}>Eliminar</button>

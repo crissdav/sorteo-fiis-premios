@@ -20,6 +20,24 @@ async function presentes(c: Tx | typeof pool, dia: number): Promise<Persona[]> {
   return rows;
 }
 
+/**
+ * Presentes del día que aún no ganaron este premio. Una persona no gana dos veces el mismo premio,
+ * pero sí participa por premios distintos. No cuentan los sorteos anulados ni los ganadores reemplazados
+ * (no estaban para recogerlo).
+ */
+async function elegibles(c: Tx | typeof pool, dia: number, premioId: number): Promise<Persona[]> {
+  const { rows } = await c.query<Persona>(
+    `SELECT p.documento, p.nombre FROM asistencia a JOIN participante p ON p.documento = a.documento
+     WHERE a.dia = $1 AND a.estado = 'PRESENTE'
+       AND NOT EXISTS (
+         SELECT 1 FROM ganador g JOIN sorteo s ON s.id = g.sorteo_id
+         WHERE s.premio_id = $2 AND NOT s.anulado AND NOT g.reemplazado AND g.documento = p.documento)
+     ORDER BY p.documento`,
+    [dia, premioId],
+  );
+  return rows;
+}
+
 /** Nombres al azar del pool para la animación de la pantalla (no influyen en el resultado). */
 const muestraAnimacion = (pool: Persona[]) => elegir(pool, Math.min(pool.length, 40)).map((p) => p.nombre);
 
@@ -56,10 +74,13 @@ export async function rutasSorteos(app: FastifyInstance) {
       if (premio.stock_disponible < b.cantidad)
         throw conflicto(`Solo quedan ${premio.stock_disponible} unidad(es) de "${premio.nombre}".`);
 
-      const candidatos = await presentes(c, b.dia);
-      if (!candidatos.length) throw invalido(`No hay presentes cargados para el día ${b.dia}.`);
+      const candidatos = await elegibles(c, b.dia, b.premioId);
+      if (!candidatos.length) {
+        const hay = (await presentes(c, b.dia)).length;
+        throw invalido(hay ? `Todos los presentes del día ${b.dia} ya ganaron "${premio.nombre}".` : `No hay presentes cargados para el día ${b.dia}.`);
+      }
       if (candidatos.length < b.cantidad)
-        throw invalido(`Solo hay ${candidatos.length} presentes el día ${b.dia}; no se pueden elegir ${b.cantidad} ganadores distintos.`);
+        throw invalido(`Solo ${candidatos.length} presentes aún no ganaron "${premio.nombre}"; no se pueden elegir ${b.cantidad} ganadores.`);
 
       const ganadores = elegir(candidatos, b.cantidad);
       const s = await c.query('INSERT INTO sorteo (premio_id, dia, cantidad, pool) VALUES ($1,$2,$3,$4) RETURNING id', [
@@ -103,26 +124,28 @@ export async function rutasSorteos(app: FastifyInstance) {
   });
 
   /**
-   * Reemplaza a un ganador que no está para recoger su premio: se sortea 1 persona
-   * entre los presentes del día, excluyendo a los ganadores (actuales y reemplazados) de ese mismo sorteo.
+   * Reemplaza a un ganador que no está para recoger su premio: se sortea 1 persona entre los presentes
+   * que aún no ganaron ese premio, excluyendo también a los reemplazados de ese mismo sorteo.
    */
   app.post('/api/ganadores/:id/reemplazar', async (req) => {
     const { id } = z.object({ id: z.coerce.number().int() }).parse(req.params);
     const r = await tx(async (c) => {
       const { rows } = await c.query(
-        `SELECT g.*, s.dia, s.anulado FROM ganador g JOIN sorteo s ON s.id = g.sorteo_id WHERE g.id = $1 FOR UPDATE OF s, g`,
+        `SELECT g.*, s.dia, s.anulado, s.premio_id FROM ganador g JOIN sorteo s ON s.id = g.sorteo_id WHERE g.id = $1 FOR UPDATE OF s, g`,
         [id],
       );
       const g = rows[0];
       if (!g) throw noEncontrado('Ganador no encontrado.');
       if (g.anulado) throw conflicto('El sorteo está anulado.');
       if (g.reemplazado) throw conflicto('Este ganador ya fue reemplazado.');
+      // Bloquea el premio: evita que un sorteo simultáneo del mismo premio elija a la misma persona
+      await c.query('SELECT 1 FROM premio WHERE id = $1 FOR UPDATE', [g.premio_id]);
 
       const excluir = new Set(
         (await c.query<{ documento: string }>('SELECT documento FROM ganador WHERE sorteo_id = $1', [g.sorteo_id])).rows.map((x) => x.documento),
       );
-      const candidatos = (await presentes(c, g.dia)).filter((p) => !excluir.has(p.documento));
-      if (!candidatos.length) throw invalido('No quedan presentes disponibles para reemplazar.');
+      const candidatos = (await elegibles(c, g.dia, g.premio_id)).filter((p) => !excluir.has(p.documento));
+      if (!candidatos.length) throw invalido('No quedan presentes que no hayan ganado este premio.');
       const [nuevo] = elegir(candidatos, 1);
       await c.query('UPDATE ganador SET reemplazado = true WHERE id = $1', [id]);
       const ins = await c.query('INSERT INTO ganador (sorteo_id, documento, nombre, orden) VALUES ($1,$2,$3,$4) RETURNING id', [
@@ -136,6 +159,12 @@ export async function rutasSorteos(app: FastifyInstance) {
     const sorteo = await detalleSorteo(pool, r.sorteoId);
     emitir('ganador:reemplazado', { sorteo, anterior: r.anterior, nuevo: r.nuevo, muestra: r.muestra });
     return { sorteo, anterior: r.anterior, nuevo: r.nuevo };
+  });
+
+  /** Cuántos presentes pueden ganar este premio (los que aún no lo ganaron). */
+  app.get('/api/elegibles', async (req) => {
+    const q = z.object({ premioId: z.coerce.number().int(), dia: z.coerce.number().int() }).parse(req.query);
+    return { elegibles: (await elegibles(pool, q.dia, q.premioId)).length };
   });
 
   app.get('/api/sorteos', async (req) => {
@@ -170,7 +199,7 @@ export async function rutasSorteos(app: FastifyInstance) {
     const b = z.object({ premioId: z.coerce.number().int(), cantidad: z.coerce.number().int().min(1), dia: z.coerce.number().int() }).parse(req.body);
     const { rows } = await pool.query('SELECT id, nombre, descripcion, stock_disponible AS "stockDisponible" FROM premio WHERE id = $1 AND NOT eliminado', [b.premioId]);
     if (!rows[0]) throw noEncontrado('Premio no encontrado.');
-    const pres = await presentes(pool, b.dia);
+    const pres = await elegibles(pool, b.dia, b.premioId);
     const anuncio = { premio: rows[0], cantidad: b.cantidad, dia: b.dia, participantes: pres.length };
     await pool.query(
       `INSERT INTO ajuste (clave, valor) VALUES ('pantalla_anuncio', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,

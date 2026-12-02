@@ -14,8 +14,12 @@ export const useSorteos = () => useQuery({ queryKey: ['sorteos'], queryFn: () =>
 export function useSincronizacion() {
   const qc = useQueryClient();
   const premios = useCallback((data: Premio[]) => qc.setQueryData(['premios'], data), [qc]);
-  const sorteos = useCallback(() => qc.invalidateQueries({ queryKey: ['sorteos'] }), [qc]);
+  const sorteos = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ['sorteos'] });
+    qc.invalidateQueries({ queryKey: ['elegibles'] });
+  }, [qc]);
   const asistencia = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ['elegibles'] });
     qc.invalidateQueries({ queryKey: ['dias'] });
     qc.invalidateQueries({ queryKey: ['participantes'] });
     qc.invalidateQueries({ queryKey: ['importaciones'] });

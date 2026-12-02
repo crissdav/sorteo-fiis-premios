@@ -157,17 +157,17 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
         </label>
       </div>
       <div className="tabla-scroll">
-        <table className="tabla compacta">
+        <table className="tabla compacta responsiva">
           <thead>
             <tr><th className="num">N°</th><th>Participante</th><th>Documento</th><th>Asistencia</th></tr>
           </thead>
           <tbody>
             {filas.map((f) => (
               <tr key={`${f.numero}-${f.documento}`}>
-                <td className="num">{f.numero}</td>
-                <td>{f.nombre}</td>
-                <td>{f.tipoDocumento} {f.documento.startsWith('NOM:') ? '—' : f.documento}</td>
-                <td><span className={`etiqueta ${f.estado === 'PRESENTE' ? 'stock' : f.estado === 'OTRO' ? 'alerta' : ''}`}>{f.estadoTexto || 'Sin estado'}</span></td>
+                <td className="num celda-num">{f.numero}</td>
+                <td className="celda-titulo">{f.nombre}</td>
+                <td className="celda-sub">{f.tipoDocumento} {f.documento.startsWith('NOM:') ? '—' : f.documento}</td>
+                <td className="celda-etiqueta"><span className={`etiqueta ${f.estado === 'PRESENTE' ? 'presente' : f.estado === 'OTRO' ? 'alerta' : ''}`}>{f.estadoTexto || 'Sin estado'}</span></td>
               </tr>
             ))}
             {!filas.length && <tr><td colSpan={4} className="tenue">No hay filas para mostrar.</td></tr>}
@@ -228,15 +228,15 @@ function ListaParticipantes() {
       </div>
       {isLoading ? <p className="tenue">Cargando…</p> : (
         <div className="tabla-scroll alto-fijo">
-          <table className="tabla compacta">
+          <table className="tabla compacta responsiva">
             <thead><tr><th>Participante</th><th>Documento</th><th>Asistencia</th><th className="num">Premios ganados</th></tr></thead>
             <tbody>
               {data?.map((p) => (
                 <tr key={p.documento}>
-                  <td>{p.nombre}</td>
-                  <td>{p.tipoDocumento} {p.documento.startsWith('NOM:') ? '—' : p.documento}</td>
-                  <td><span className={`etiqueta ${p.estado === 'PRESENTE' ? 'presente' : ''}`}>{p.estado === 'PRESENTE' ? 'Presente' : p.estado === 'AUSENTE' ? 'Ausente' : 'Otro'}</span></td>
-                  <td className="num">{p.premiosGanados || ''}</td>
+                  <td className="celda-titulo">{p.nombre}</td>
+                  <td className="celda-sub">{p.tipoDocumento} {p.documento.startsWith('NOM:') ? '—' : p.documento}</td>
+                  <td className="celda-etiqueta"><span className={`etiqueta ${p.estado === 'PRESENTE' ? 'presente' : ''}`}>{p.estado === 'PRESENTE' ? 'Presente' : p.estado === 'AUSENTE' ? 'Ausente' : 'Otro'}</span></td>
+                  <td className="num celda-premios" data-label="Premios">{p.premiosGanados || ''}</td>
                 </tr>
               ))}
               {!data?.length && <tr><td colSpan={4} className="tenue">Nadie coincide con la búsqueda.</td></tr>}

@@ -21,7 +21,14 @@ export function PaginaSorteo() {
   const presentes = dias?.find((d) => d.dia === dia)?.presentes ?? 0;
   const conStock = premios?.filter((p) => p.stockDisponible > 0) ?? [];
   const premio = conStock.find((p) => p.id === premioId);
-  const maximo = premio ? Math.min(premio.stockDisponible, presentes) : 0;
+  // Quienes ya ganaron este premio no vuelven a participar por él
+  const { data: elegibles } = useQuery({
+    queryKey: ['elegibles', premioId, dia],
+    queryFn: () => api<{ elegibles: number }>(`/api/elegibles?premioId=${premioId}&dia=${dia}`),
+    enabled: !!premio && !!dia,
+  });
+  const participantes = elegibles?.elegibles ?? presentes;
+  const maximo = premio ? Math.min(premio.stockDisponible, participantes) : 0;
 
   // Si el premio elegido se agota o se elimina, se quita la selección
   useEffect(() => {
@@ -40,6 +47,7 @@ export function PaginaSorteo() {
   const refrescar = () => {
     qc.invalidateQueries({ queryKey: ['sorteos'] });
     qc.invalidateQueries({ queryKey: ['premios'] });
+    qc.invalidateQueries({ queryKey: ['elegibles'] });
   };
 
   const sortear = useMutation({
@@ -130,6 +138,7 @@ export function PaginaSorteo() {
             <button type="button" className="btn secundario" onClick={() => setCantidad((c) => Math.min(maximo, c + 1))} disabled={!premio || cantidad >= maximo} aria-label="Uno más">+</button>
             <button type="button" className="btn texto" onClick={() => setCantidad(maximo)} disabled={!premio || cantidad === maximo}>Todos</button>
           </div>
+          {premio && elegibles && maximo === 0 && <p className="error">Todos los presentes de hoy ya ganaron este premio.</p>}
         </div>
 
         <div className="acciones">
@@ -164,6 +173,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
   const refrescar = () => {
     qc.invalidateQueries({ queryKey: ['sorteos'] });
     qc.invalidateQueries({ queryKey: ['premios'] });
+    qc.invalidateQueries({ queryKey: ['elegibles'] });
   };
   const reemplazar = useMutation({
     mutationFn: (id: number) => api<{ nuevo: { nombre: string } }>(`/api/ganadores/${id}/reemplazar`, { method: 'POST' }),

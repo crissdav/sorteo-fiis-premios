@@ -87,25 +87,30 @@ function Panel({ onSalir }: { onSalir: () => void }) {
             <img className="marca-logo" src="/logos/ciclo-viii.webp" alt="VIII Ciclo de Conferencias FIIS" />
             <strong>Sorteo FIIS</strong>
           </div>
+          {/* En el celular es la barra de pestañas inferior; en escritorio, el menú superior */}
           <nav className="pestanas" aria-label="Secciones">
-            <NavLink to="/admin/sorteo">Sortear</NavLink>
-            <NavLink to="/admin/premios">Premios</NavLink>
-            <NavLink to="/admin/asistencia">Asistencia</NavLink>
-            <NavLink to="/admin/historial">Historial</NavLink>
+            <NavLink to="/admin/sorteo"><Icono d={ICONOS.sortear} />Sortear</NavLink>
+            <NavLink to="/admin/premios"><Icono d={ICONOS.premios} />Premios</NavLink>
+            <NavLink to="/admin/asistencia"><Icono d={ICONOS.asistencia} />Asistencia</NavLink>
+            <NavLink to="/admin/historial"><Icono d={ICONOS.historial} />Historial</NavLink>
           </nav>
+          <label className="selector-dia">
+            <span>Día</span>
+            <select value={dia ?? ''} onChange={(e) => setDia(Number(e.target.value))} disabled={!opcionesDia.length}>
+              {!opcionesDia.length && <option value="">Sin asistencia</option>}
+              {opcionesDia.map((d) => (
+                <option key={d.dia} value={d.dia}>Día {d.dia} · {d.presentes} presentes</option>
+              ))}
+            </select>
+          </label>
           <div className="barra-der">
-            <label className="selector-dia">
-              <span>Día</span>
-              <select value={dia ?? ''} onChange={(e) => setDia(Number(e.target.value))} disabled={!opcionesDia.length}>
-                {!opcionesDia.length && <option value="">Sin asistencia</option>}
-                {opcionesDia.map((d) => (
-                  <option key={d.dia} value={d.dia}>Día {d.dia} · {d.presentes} presentes</option>
-                ))}
-              </select>
-            </label>
             <span className={`punto ${conectado ? 'ok' : ''}`} title={conectado ? 'Conectado en tiempo real' : 'Sin conexión en tiempo real'} />
-            <a className="btn secundario" href="/pantalla" target="_blank" rel="noreferrer">Abrir pantalla</a>
-            <button className="btn texto" onClick={onSalir}>Salir</button>
+            <a className="btn secundario boton-icono" href="/pantalla" target="_blank" rel="noreferrer" aria-label="Abrir pantalla del proyector">
+              <Icono d={ICONOS.pantalla} /><span className="solo-ancho">Abrir pantalla</span>
+            </a>
+            <button className="btn texto boton-icono" onClick={onSalir} aria-label="Salir">
+              <Icono d={ICONOS.salir} /><span className="solo-ancho">Salir</span>
+            </button>
           </div>
         </header>
         <main className="contenido">
@@ -119,6 +124,23 @@ function Panel({ onSalir }: { onSalir: () => void }) {
         </main>
       </div>
     </DiaContext.Provider>
+  );
+}
+
+const ICONOS = {
+  sortear: 'M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4zM9 6v12',
+  premios: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3-5-1s3 1 5 1c2 0 5 1 5-1s-3.5-2-5 1',
+  asistencia: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M15.5 12l2 2 4-4',
+  historial: 'M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4',
+  pantalla: 'M3 5h18v11H3zM8 20h8M12 16v4',
+  salir: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+};
+
+function Icono({ d }: { d: string }) {
+  return (
+    <svg className="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
   );
 }
 
