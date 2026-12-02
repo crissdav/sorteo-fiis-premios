@@ -69,11 +69,29 @@ export interface Participante {
   premiosGanados: number;
 }
 
+// La sesión vive en sessionStorage: se cierra al cerrar el navegador o la pestaña.
 const CLAVE_TOKEN = 'sorteo-fiis-token';
+const CLAVE_SESION = 'sorteo-fiis-sesion';
+localStorage.removeItem(CLAVE_TOKEN); // versiones anteriores lo guardaban en localStorage
+
 export const token = {
-  get: () => localStorage.getItem(CLAVE_TOKEN),
-  set: (t: string) => localStorage.setItem(CLAVE_TOKEN, t),
-  borrar: () => localStorage.removeItem(CLAVE_TOKEN),
+  get: () => sessionStorage.getItem(CLAVE_TOKEN),
+  /** Guarda el token, cuántos minutos dura y cuándo se emitió (para renovarlo a tiempo). */
+  set: (t: string, minutos: number) => {
+    sessionStorage.setItem(CLAVE_TOKEN, t);
+    sessionStorage.setItem(CLAVE_SESION, JSON.stringify({ minutos, emitido: Date.now() }));
+  },
+  info: (): { minutos: number; emitido: number } => {
+    try {
+      return JSON.parse(sessionStorage.getItem(CLAVE_SESION) ?? '');
+    } catch {
+      return { minutos: 30, emitido: Date.now() };
+    }
+  },
+  borrar: () => {
+    sessionStorage.removeItem(CLAVE_TOKEN);
+    sessionStorage.removeItem(CLAVE_SESION);
+  },
 };
 
 export class ErrorApi extends Error {

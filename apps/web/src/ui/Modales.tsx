@@ -51,7 +51,7 @@ export function ModalesProvider({ children }: { children: ReactNode }) {
           </div>
           <div className="ios-alerta-botones">
             <button type="button" onClick={() => cerrar(false)}>{alerta.cancelar ?? 'Cancelar'}</button>
-            <button type="button" className={alerta.destructivo ? 'destructivo' : 'principal'} onClick={() => cerrar(true)} autoFocus>
+            <button type="button" className={alerta.destructivo ? 'destructivo' : 'principal'} onClick={() => cerrar(true)} data-foco>
               {alerta.confirmar}
             </button>
           </div>
@@ -73,6 +73,8 @@ function Dialogo({ className, onCancelar, etiqueta, children }: { className: str
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    // showModal() enfoca el primer botón; se mueve el foco a la acción principal (Enter = confirmar)
+    d?.querySelector<HTMLElement>('[data-foco]')?.focus();
   }, []);
   return (
     <dialog

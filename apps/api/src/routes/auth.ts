@@ -20,9 +20,16 @@ export async function rutasAuth(app: FastifyInstance) {
       throw new ErrorApp(401, 'Contraseña incorrecta.');
     }
     intentos.delete(ip);
-    const token = app.jwt.sign({ rol: 'admin' }, { expiresIn: '14h' });
-    return { token };
+    return nuevaSesion();
   });
 
+  /** Sesión deslizante: el panel la renueva mientras hay actividad; sin actividad, caduca sola. */
+  app.post('/api/auth/renovar', { preHandler: app.autenticar }, async () => nuevaSesion());
+
   app.get('/api/auth/yo', { preHandler: app.autenticar }, async () => ({ rol: 'admin' }));
+
+  function nuevaSesion() {
+    const token = app.jwt.sign({ rol: 'admin' }, { expiresIn: `${config.sesionMinutos}m` });
+    return { token, minutos: config.sesionMinutos };
+  }
 }

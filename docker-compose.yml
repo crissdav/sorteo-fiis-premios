@@ -24,6 +24,7 @@ services:
       DATABASE_URL: postgres://sorteo:${POSTGRES_PASSWORD}@db:5432/sorteo
       ADMIN_PIN: ${ADMIN_PIN:?Define ADMIN_PIN en .env}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env}
+      SESION_MINUTOS: ${SESION_MINUTOS:-30}
       EVENTO_TITULO: ${EVENTO_TITULO:-VIII Ciclo de Conferencias y Talleres FIIS 2026}
 
   caddy:

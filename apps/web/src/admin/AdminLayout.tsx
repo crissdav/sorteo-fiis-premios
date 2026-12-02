@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, token } from '../lib/api';
 import { useConectado } from '../lib/socket';
 import { ModalesProvider } from '../ui/Modales';
 import { DiaContext, useDias, useSincronizacion } from './hooks';
+import { useInactividad } from './sesion';
 import { PaginaSorteo } from './Sorteo';
 import { PaginaAsistencia } from './Asistencia';
 import { PaginaPremios } from './Premios';
@@ -12,20 +13,26 @@ import { PaginaHistorial } from './Historial';
 
 export function AdminLayout() {
   const [sesion, setSesion] = useState(() => !!token.get());
+  const [aviso, setAviso] = useState('');
   useEffect(() => {
-    const fuera = () => setSesion(false);
+    const fuera = () => { setAviso('Tu sesión expiró. Vuelve a ingresar la contraseña.'); setSesion(false); };
     window.addEventListener('sesion-expirada', fuera);
     return () => window.removeEventListener('sesion-expirada', fuera);
   }, []);
-  if (!sesion) return <Login onEntrar={() => setSesion(true)} />;
+  const salir = useCallback((motivo: 'inactividad' | 'salir') => {
+    token.borrar();
+    setAviso(motivo === 'inactividad' ? 'Tu sesión se cerró por inactividad.' : '');
+    setSesion(false);
+  }, []);
+  if (!sesion) return <Login aviso={aviso} onEntrar={() => { setAviso(''); setSesion(true); }} />;
   return (
     <ModalesProvider>
-      <Panel onSalir={() => { token.borrar(); setSesion(false); }} />
+      <Panel onSalir={salir} />
     </ModalesProvider>
   );
 }
 
-function Login({ onEntrar }: { onEntrar: () => void }) {
+function Login({ aviso, onEntrar }: { aviso: string; onEntrar: () => void }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
@@ -34,8 +41,8 @@ function Login({ onEntrar }: { onEntrar: () => void }) {
     setCargando(true);
     setError('');
     try {
-      const r = await api<{ token: string }>('/api/auth/login', { body: { pin } });
-      token.set(r.token);
+      const r = await api<{ token: string; minutos: number }>('/api/auth/login', { body: { pin } });
+      token.set(r.token, r.minutos);
       onEntrar();
     } catch (err: any) {
       setError(err.message);
@@ -53,6 +60,7 @@ function Login({ onEntrar }: { onEntrar: () => void }) {
           <span>Contraseña</span>
           <input type="password" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} autoComplete="current-password" />
         </label>
+        {aviso && !error && <p className="nota-sesion" role="status">{aviso}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn primario grande" disabled={!pin || cargando}>{cargando ? 'Verificando…' : 'Entrar'}</button>
       </form>
@@ -60,8 +68,9 @@ function Login({ onEntrar }: { onEntrar: () => void }) {
   );
 }
 
-function Panel({ onSalir }: { onSalir: () => void }) {
+function Panel({ onSalir }: { onSalir: (motivo: 'inactividad' | 'salir') => void }) {
   useSincronizacion();
+  useInactividad(onSalir);
   const qc = useQueryClient();
   const conectado = useConectado();
   const { data: dias } = useDias();
@@ -104,7 +113,7 @@ function Panel({ onSalir }: { onSalir: () => void }) {
           </label>
           <div className="barra-der">
             <span className={`punto ${conectado ? 'ok' : ''}`} title={conectado ? 'Conectado en tiempo real' : 'Sin conexión en tiempo real'} />
-            <button className="btn texto boton-icono" onClick={onSalir} aria-label="Salir">
+            <button className="btn texto boton-icono" onClick={() => onSalir('salir')} aria-label="Salir">
               <Icono d={ICONOS.salir} /><span className="solo-ancho">Salir</span>
             </button>
           </div>

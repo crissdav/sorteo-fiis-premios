@@ -96,6 +96,7 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var
 .error { color: var(--alerta); background: var(--alerta-fondo); padding: 0.6rem 0.85rem; border-radius: var(--r-chico); font-size: 0.93rem; }
 .aviso { color: var(--verde-texto); background: var(--ok-fondo); padding: 0.6rem 0.85rem; border-radius: var(--r-chico); font-size: 0.93rem; }
 .enlace { color: var(--azul); text-align: center; }
+.nota-sesion { color: var(--azul); background: var(--cian-claro); padding: 0.6rem 0.85rem; border-radius: var(--r-chico); font-size: 0.93rem; }
 .campo > span.pista, .pista { font-size: 0.88rem; font-weight: 400; color: var(--gris); }
 
 .etiqueta {
