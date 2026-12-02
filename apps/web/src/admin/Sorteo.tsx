@@ -49,8 +49,11 @@ export function PaginaSorteo() {
   });
 
   const anunciar = useMutation({
-    mutationFn: () => api('/api/pantalla/anuncio', { body: { premioId, cantidad, dia } }),
-    onSuccess: () => avisar({ tipo: 'ok', texto: 'Premio mostrado en la pantalla' }),
+    mutationFn: () => api<{ pantallas: number }>('/api/pantalla/anuncio', { body: { premioId, cantidad, dia } }),
+    onSuccess: (r) =>
+      r.pantallas > 0
+        ? avisar({ tipo: 'ok', texto: 'Premio mostrado en la pantalla' })
+        : avisar({ tipo: 'error', texto: 'No hay ninguna pantalla abierta. Pulsa “Abrir pantalla”; mostrará este premio al cargar.' }),
     onError: (e: Error) => avisar({ tipo: 'error', texto: e.message }),
   });
 

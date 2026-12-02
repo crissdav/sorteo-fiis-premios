@@ -9,8 +9,17 @@ export function iniciarRealtime(server: HttpServer, corsOrigin: string) {
     path: '/socket.io',
     cors: corsOrigin ? { origin: corsOrigin.split(',') } : undefined,
   });
+  // Las pantallas del proyector se identifican al conectarse para saber cuántas hay abiertas
+  io.on('connection', (s) => {
+    if (s.handshake.query.rol === 'pantalla') s.join('pantallas');
+    avisarPantallas();
+    s.on('disconnect', avisarPantallas);
+  });
   return io;
 }
+
+export const pantallasConectadas = () => io?.sockets.adapter.rooms.get('pantallas')?.size ?? 0;
+const avisarPantallas = () => io?.emit('pantallas:conectadas', pantallasConectadas());
 
 export type EventoPantalla =
   | 'pantalla:anuncio'

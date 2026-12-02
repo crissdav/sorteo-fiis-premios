@@ -31,7 +31,10 @@ export function Pantalla() {
       .then((r) => r.json())
       .then((d) => {
         if (d.titulo) setTitulo(d.titulo);
-        if (d.ultimo) setEstado({ tipo: 'sorteo', sorteo: d.ultimo, muestra: [], revelados: Infinity, girando: false });
+        if (d.anuncio) {
+          const a = d.anuncio;
+          setEstado({ tipo: 'anuncio', premio: a.premio.nombre, descripcion: a.premio.descripcion, cantidad: a.cantidad, participantes: a.participantes, dia: a.dia });
+        } else if (d.ultimo) setEstado({ tipo: 'sorteo', sorteo: d.ultimo, muestra: [], revelados: Infinity, girando: false });
       })
       .catch(() => {});
     return limpiarTiempos;

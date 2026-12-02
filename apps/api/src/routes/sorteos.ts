@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { pool, tx, type Tx } from '../db.js';
 import { conflicto, invalido, noEncontrado } from '../lib/errores.js';
 import { elegir } from '../lib/random.js';
-import { emitir } from '../realtime.js';
+import { emitir, pantallasConectadas } from '../realtime.js';
 import { SQL_PREMIOS } from './premios.js';
 
 interface Persona {
@@ -79,6 +79,7 @@ export async function rutasSorteos(app: FastifyInstance) {
     });
 
     const sorteo = await detalleSorteo(pool, id);
+    await pool.query(`DELETE FROM ajuste WHERE clave = 'pantalla_anuncio'`); // el resultado reemplaza al anuncio
     emitir('sorteo:resultado', { sorteo, muestra });
     emitir('premios:actualizados', (await pool.query(SQL_PREMIOS)).rows);
     return sorteo;
@@ -170,8 +171,13 @@ export async function rutasSorteos(app: FastifyInstance) {
     const { rows } = await pool.query('SELECT id, nombre, descripcion, stock_disponible AS "stockDisponible" FROM premio WHERE id = $1 AND NOT eliminado', [b.premioId]);
     if (!rows[0]) throw noEncontrado('Premio no encontrado.');
     const pres = await presentes(pool, b.dia);
-    emitir('pantalla:anuncio', { premio: rows[0], cantidad: b.cantidad, dia: b.dia, participantes: pres.length });
-    return { ok: true };
+    const anuncio = { premio: rows[0], cantidad: b.cantidad, dia: b.dia, participantes: pres.length };
+    await pool.query(
+      `INSERT INTO ajuste (clave, valor) VALUES ('pantalla_anuncio', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
+      [JSON.stringify(anuncio)],
+    );
+    emitir('pantalla:anuncio', anuncio);
+    return { ok: true, pantallas: pantallasConectadas() };
   });
 
   /** Deja la pantalla en espera. Persiste: si el proyector se recarga, no vuelve a mostrar el último sorteo. */
@@ -181,6 +187,7 @@ export async function rutasSorteos(app: FastifyInstance) {
        ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor RETURNING valor`,
     );
     const limpiaHasta = Number(rows[0].valor);
+    await pool.query(`DELETE FROM ajuste WHERE clave = 'pantalla_anuncio'`);
     emitir('pantalla:limpiar', { limpiaHasta });
     return { limpiaHasta };
   });
@@ -189,10 +196,12 @@ export async function rutasSorteos(app: FastifyInstance) {
 /** Rutas públicas para la pantalla del proyector (solo lectura). */
 export async function rutasPantallaPublica(app: FastifyInstance, opts: { titulo: string }) {
   app.get('/api/pantalla/estado', async () => {
-    const aj = await pool.query(`SELECT valor FROM ajuste WHERE clave = 'pantalla_limpia_hasta'`);
-    const limpiaHasta = Number(aj.rows[0]?.valor ?? 0);
+    const aj = await pool.query(`SELECT clave, valor FROM ajuste WHERE clave IN ('pantalla_limpia_hasta', 'pantalla_anuncio')`);
+    const ajuste = (clave: string) => aj.rows.find((r) => r.clave === clave)?.valor;
+    const limpiaHasta = Number(ajuste('pantalla_limpia_hasta') ?? 0);
+    const anuncio = ajuste('pantalla_anuncio') ? JSON.parse(ajuste('pantalla_anuncio')) : null;
     const { rows } = await pool.query('SELECT id FROM sorteo WHERE NOT anulado AND id > $1 ORDER BY id DESC LIMIT 1', [limpiaHasta]);
     const ultimo = rows[0] ? await detalleSorteo(pool, rows[0].id) : null;
-    return { titulo: opts.titulo, ultimo, limpiaHasta };
+    return { titulo: opts.titulo, ultimo, anuncio, limpiaHasta, pantallas: pantallasConectadas() };
   });
 }
