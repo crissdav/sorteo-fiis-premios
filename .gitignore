@@ -6,3 +6,6 @@ dist
 !.env.dev.example
 *.log
 *.tsbuildinfo
+
+# Listas de asistencia de prueba: contienen nombres y DNI, no se suben al repo
+pruebas/**/*.pdf
