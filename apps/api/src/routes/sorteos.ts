@@ -43,7 +43,7 @@ const muestraAnimacion = (pool: Persona[]) => elegir(pool, Math.min(pool.length,
 
 export async function detalleSorteo(c: Tx | typeof pool, id: number) {
   const { rows } = await c.query(
-    `SELECT s.id, s.dia, s.cantidad, s.pool, s.anulado, s.creado_en AS "creadoEn", s.anulado_en AS "anuladoEn",
+    `SELECT s.id, s.dia, s.cantidad, s.pool, COALESCE(s.presentes, s.pool) AS presentes, s.anulado, s.creado_en AS "creadoEn", s.anulado_en AS "anuladoEn",
             json_build_object('id', p.id, 'nombre', p.nombre, 'descripcion', p.descripcion) AS premio,
             COALESCE((SELECT json_agg(json_build_object('id', g.id, 'documento', g.documento, 'nombre', g.nombre,
                                                        'orden', g.orden, 'reemplazado', g.reemplazado) ORDER BY g.orden, g.id)
@@ -72,7 +72,11 @@ export async function rutasSorteos(app: FastifyInstance) {
       const premio = rows[0];
       if (!premio || premio.eliminado) throw noEncontrado('Premio no encontrado.');
       if (premio.stock_disponible < b.cantidad)
-        throw conflicto(`Solo quedan ${premio.stock_disponible} unidad(es) de "${premio.nombre}".`);
+        throw conflicto(
+          premio.stock_disponible === 1
+            ? `Solo queda 1 unidad de "${premio.nombre}".`
+            : `Solo quedan ${premio.stock_disponible} unidades de "${premio.nombre}".`,
+        );
 
       const candidatos = await elegibles(c, b.dia, b.premioId);
       if (!candidatos.length) {
@@ -80,14 +84,16 @@ export async function rutasSorteos(app: FastifyInstance) {
         throw invalido(hay ? `Todos los presentes del día ${b.dia} ya ganaron "${premio.nombre}".` : `No hay presentes cargados para el día ${b.dia}.`);
       }
       if (candidatos.length < b.cantidad)
-        throw invalido(`Solo ${candidatos.length} presentes aún no ganaron "${premio.nombre}"; no se pueden elegir ${b.cantidad} ganadores.`);
+        throw invalido(`Solo ${candidatos.length} presentes aún no ganaron "${premio.nombre}". Elige como máximo ${candidatos.length} ganadores.`);
 
       const ganadores = elegir(candidatos, b.cantidad);
-      const s = await c.query('INSERT INTO sorteo (premio_id, dia, cantidad, pool) VALUES ($1,$2,$3,$4) RETURNING id', [
+      const totalPresentes = (await presentes(c, b.dia)).length;
+      const s = await c.query('INSERT INTO sorteo (premio_id, dia, cantidad, pool, presentes) VALUES ($1,$2,$3,$4,$5) RETURNING id', [
         b.premioId,
         b.dia,
         b.cantidad,
         candidatos.length,
+        totalPresentes,
       ]);
       const sorteoId: number = s.rows[0].id;
       await c.query(
@@ -136,7 +142,7 @@ export async function rutasSorteos(app: FastifyInstance) {
       );
       const g = rows[0];
       if (!g) throw noEncontrado('Ganador no encontrado.');
-      if (g.anulado) throw conflicto('El sorteo está anulado.');
+      if (g.anulado) throw conflicto('Este sorteo está anulado.');
       if (g.reemplazado) throw conflicto('Este ganador ya fue reemplazado.');
       // Bloquea el premio: evita que un sorteo simultáneo del mismo premio elija a la misma persona
       await c.query('SELECT 1 FROM premio WHERE id = $1 FOR UPDATE', [g.premio_id]);
@@ -145,7 +151,7 @@ export async function rutasSorteos(app: FastifyInstance) {
         (await c.query<{ documento: string }>('SELECT documento FROM ganador WHERE sorteo_id = $1', [g.sorteo_id])).rows.map((x) => x.documento),
       );
       const candidatos = (await elegibles(c, g.dia, g.premio_id)).filter((p) => !excluir.has(p.documento));
-      if (!candidatos.length) throw invalido('No quedan presentes que no hayan ganado este premio.');
+      if (!candidatos.length) throw invalido('Todos los presentes ya ganaron este premio; no hay a quién sortear.');
       const [nuevo] = elegir(candidatos, 1);
       await c.query('UPDATE ganador SET reemplazado = true WHERE id = $1', [id]);
       const ins = await c.query('INSERT INTO ganador (sorteo_id, documento, nombre, orden) VALUES ($1,$2,$3,$4) RETURNING id', [
@@ -164,7 +170,7 @@ export async function rutasSorteos(app: FastifyInstance) {
   /** Cuántos presentes pueden ganar este premio (los que aún no lo ganaron). */
   app.get('/api/elegibles', async (req) => {
     const q = z.object({ premioId: z.coerce.number().int(), dia: z.coerce.number().int() }).parse(req.query);
-    return { elegibles: (await elegibles(pool, q.dia, q.premioId)).length };
+    return { elegibles: (await elegibles(pool, q.dia, q.premioId)).length, presentes: (await presentes(pool, q.dia)).length };
   });
 
   app.get('/api/sorteos', async (req) => {
@@ -199,8 +205,9 @@ export async function rutasSorteos(app: FastifyInstance) {
     const b = z.object({ premioId: z.coerce.number().int(), cantidad: z.coerce.number().int().min(1), dia: z.coerce.number().int() }).parse(req.body);
     const { rows } = await pool.query('SELECT id, nombre, descripcion, stock_disponible AS "stockDisponible" FROM premio WHERE id = $1 AND NOT eliminado', [b.premioId]);
     if (!rows[0]) throw noEncontrado('Premio no encontrado.');
-    const pres = await elegibles(pool, b.dia, b.premioId);
-    const anuncio = { premio: rows[0], cantidad: b.cantidad, dia: b.dia, participantes: pres.length };
+    const participantes = (await elegibles(pool, b.dia, b.premioId)).length;
+    const totalPresentes = (await presentes(pool, b.dia)).length;
+    const anuncio = { premio: rows[0], cantidad: b.cantidad, dia: b.dia, participantes, presentes: totalPresentes };
     await pool.query(
       `INSERT INTO ajuste (clave, valor) VALUES ('pantalla_anuncio', $1) ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor`,
       [JSON.stringify(anuncio)],

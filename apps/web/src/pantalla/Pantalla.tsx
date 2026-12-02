@@ -15,9 +15,15 @@ export interface Anuncio {
   premio: string;
   descripcion: string | null;
   cantidad: number;
-  participantes: number;
+  participantes: number; // presentes que aún no ganaron este premio
+  presentes?: number; // asistentes del día
   dia: number;
 }
+
+type AnuncioServidor = { premio: { nombre: string; descripcion: string | null }; cantidad: number; participantes: number; presentes?: number; dia: number };
+const aAnuncio = (a: AnuncioServidor): Anuncio => ({
+  premio: a.premio.nombre, descripcion: a.premio.descripcion, cantidad: a.cantidad, participantes: a.participantes, presentes: a.presentes, dia: a.dia,
+});
 
 const reducirMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -120,10 +126,8 @@ export function Pantalla() {
       .then((res) => res.json())
       .then((d) => {
         if (d.titulo) setTitulo(d.titulo);
-        if (d.anuncio) {
-          const a = d.anuncio;
-          setAnuncio({ premio: a.premio.nombre, descripcion: a.premio.descripcion, cantidad: a.cantidad, participantes: a.participantes, dia: a.dia });
-        } else if (d.ultimo) mostrarTodo(d.ultimo);
+        if (d.anuncio) setAnuncio(aAnuncio(d.anuncio));
+        else if (d.ultimo) mostrarTodo(d.ultimo);
       })
       .catch(() => {});
   }, [mostrarTodo]);
@@ -139,10 +143,7 @@ export function Pantalla() {
   useEvento('sorteo:anulado', useCallback((d: { id: number }) => marcarAnulado(d.id), [marcarAnulado]));
   useEvento(
     'pantalla:anuncio',
-    useCallback((d: { premio: { nombre: string; descripcion: string | null }; cantidad: number; participantes: number; dia: number }) => {
-      detener();
-      setAnuncio({ premio: d.premio.nombre, descripcion: d.premio.descripcion, cantidad: d.cantidad, participantes: d.participantes, dia: d.dia });
-    }, [detener]),
+    useCallback((d: AnuncioServidor) => { detener(); setAnuncio(aAnuncio(d)); }, [detener]),
   );
   useEvento('pantalla:limpiar', useCallback(() => { detener(); setAnuncio(null); }, [detener]));
 
@@ -164,7 +165,7 @@ export function Pantalla() {
         <main className="escena espera">
           <img className="espera-logo" src="/logos/ciclo-viii.webp" alt="" />
           <h1 className="titular">Sorteo de premios</h1>
-          <p className="bajada">Participan las personas presentes hoy.</p>
+          <p className="bajada">Participan todas las personas presentes hoy.</p>
         </main>
       )}
 
@@ -177,11 +178,16 @@ export function EscenaAnuncio({ a, children }: { a: Anuncio; children?: React.Re
   return (
     <main className="escena anuncio" key={`a-${a.premio}-${a.cantidad}`}>
       <p className="bajada">Ahora sorteamos</p>
-      <h1 className="titular premio-anuncio">{a.premio}</h1>
+      <h1 className={`titular premio-anuncio ${a.premio.length > 24 ? 'largo' : ''}`}>{a.premio}</h1>
       {a.descripcion && <p className="bajada tenue-p">{a.descripcion}</p>}
       <p className="detalle-anuncio">
-        <strong>{a.cantidad}</strong> {a.cantidad === 1 ? 'ganador' : 'ganadores'} entre <strong>{a.participantes}</strong> presentes del día {a.dia}
+        <strong>{a.cantidad}</strong> {a.cantidad === 1 ? 'ganador' : 'ganadores'} entre <strong>{a.participantes}</strong> {a.participantes === 1 ? 'participante' : 'participantes'}
       </p>
+      {!!a.presentes && a.presentes > a.participantes && (
+        <p className="bajada tenue-p nota-anuncio">
+          {a.presentes - a.participantes === 1 ? '1 presente ya ganó' : `${a.presentes - a.participantes} presentes ya ganaron`} este premio y no participa{a.presentes - a.participantes === 1 ? '' : 'n'}.
+        </p>
+      )}
       {children}
     </main>
   );
@@ -202,7 +208,7 @@ export function EscenaSorteo({ e, nombreGiro }: { e: EscenaSorteoEstado; nombreG
           {e.sorteo.anulado
             ? 'Este sorteo fue anulado'
             : e.girando && !enReemplazo
-              ? `Sorteando ${n === 1 ? '1 ganador' : `${n} ganadores`} entre ${e.sorteo.pool} presentes`
+              ? `Sorteando ${n === 1 ? '1 ganador' : `${n} ganadores`} entre ${e.sorteo.pool} ${e.sorteo.pool === 1 ? 'participante' : 'participantes'}`
               : n === 1 ? 'Ganador' : `${n} ganadores`}
         </span>
       </div>

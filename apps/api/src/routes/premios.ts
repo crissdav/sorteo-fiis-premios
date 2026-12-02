@@ -45,7 +45,7 @@ export async function rutasPremios(app: FastifyInstance) {
       let disp = p.stock_disponible;
       if (b.stockTotal !== undefined) {
         const entregados = p.stock_total - p.stock_disponible;
-        if (b.stockTotal < entregados) throw invalido(`Ya se sortearon ${entregados} unidades; el stock total no puede ser menor.`);
+        if (b.stockTotal < entregados) throw invalido(`Ya se sortearon ${entregados} unidades; la cantidad no puede ser menor.`);
         total = b.stockTotal;
         disp = total - entregados;
       }

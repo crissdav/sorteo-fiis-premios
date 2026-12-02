@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Sorteo } from '../lib/api';
 import { useAvisar, useConfirmar } from '../ui/Modales';
 import type { Anuncio } from '../pantalla/Pantalla';
-import { hora, plural, useDia, useDias, usePremios, useSorteos } from './hooks';
+import { hora, participacion, useDia, useDias, usePremios, useSorteos } from './hooks';
 import { Presentacion } from './Presentacion';
 
 export function PaginaSorteo() {
@@ -28,7 +28,7 @@ export function PaginaSorteo() {
   // Quienes ya ganaron este premio no vuelven a participar por él
   const { data: elegibles } = useQuery({
     queryKey: ['elegibles', premioId, dia],
-    queryFn: () => api<{ elegibles: number }>(`/api/elegibles?premioId=${premioId}&dia=${dia}`),
+    queryFn: () => api<{ elegibles: number; presentes: number }>(`/api/elegibles?premioId=${premioId}&dia=${dia}`),
     enabled: !!premio && !!dia,
   });
   const participantes = elegibles?.elegibles ?? presentes;
@@ -60,7 +60,7 @@ export function PaginaSorteo() {
     setPresentacion({
       premioId: premio.id,
       cantidad,
-      anuncio: { premio: premio.nombre, descripcion: premio.descripcion, cantidad, participantes, dia },
+      anuncio: { premio: premio.nombre, descripcion: premio.descripcion, cantidad, participantes, presentes, dia },
     });
     api('/api/pantalla/anuncio', { body: { premioId: premio.id, cantidad, dia } }).catch(() => {});
   };
@@ -83,8 +83,8 @@ export function PaginaSorteo() {
 
   const pedirLimpiar = async () => {
     const ok = await confirmar({
-      titulo: '¿Limpiar todo?',
-      mensaje: 'Se quitan el premio elegido y los ganadores de esta vista y del proyector. Los sorteos siguen en el historial.',
+      titulo: '¿Limpiar el sorteo?',
+      mensaje: 'Se quitan el premio elegido y los últimos ganadores de la vista. Todo queda guardado en el historial.',
       confirmar: 'Limpiar',
     });
     if (ok) limpiar.mutate();
@@ -94,7 +94,7 @@ export function PaginaSorteo() {
     return (
       <section className="vacio">
         <h2>Primero carga la asistencia</h2>
-        <p>Sube el PDF de asistencia del día para saber quiénes participan.</p>
+        <p>Sube el reporte de asistencia del día: solo participan quienes figuran como presentes.</p>
         <Link className="btn primario grande" to="/admin/asistencia">Cargar asistencia</Link>
       </section>
     );
@@ -103,7 +103,7 @@ export function PaginaSorteo() {
     return (
       <section className="vacio">
         <h2>Aún no hay premios</h2>
-        <p>Registra los premios para poder sortearlos.</p>
+        <p>Registra cada premio con su cantidad para empezar a sortear.</p>
         <Link className="btn primario grande" to="/admin/premios">Agregar premios</Link>
       </section>
     );
@@ -125,6 +125,9 @@ export function PaginaSorteo() {
             <option value="">{conStock.length ? 'Elige un premio' : 'No quedan premios por sortear'}</option>
             {conStock.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
+          {premio && elegibles && elegibles.elegibles > 0 && elegibles.elegibles < elegibles.presentes && (
+            <span className="pista">Participan {elegibles.elegibles} de {elegibles.presentes} presentes; {elegibles.presentes - elegibles.elegibles} ya {elegibles.presentes - elegibles.elegibles === 1 ? 'ganó' : 'ganaron'} este premio.</span>
+          )}
         </label>
 
         <div className="campo">
@@ -202,7 +205,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
   const pedirAnular = async () => {
     const ok = await confirmar({
       titulo: '¿Anular este sorteo?',
-      mensaje: `${sorteo.premio.nombre} vuelve a estar disponible para sortear.`,
+      mensaje: `Las ${sorteo.cantidad === 1 ? 'unidad vuelve' : `${sorteo.cantidad} unidades vuelven`} al stock y sus ganadores podrán participar de nuevo por “${sorteo.premio.nombre}”.`,
       confirmar: 'Anular',
       destructivo: true,
     });
@@ -211,7 +214,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
   const pedirReemplazo = async (id: number, nombre: string, orden: number) => {
     const ok = await confirmar({
       titulo: `¿${nombre} no está?`,
-      mensaje: `Se sorteará a otra persona presente para el puesto ${orden}.`,
+      mensaje: `Se elegirá a otra persona para el puesto ${orden} entre quienes aún no ganaron este premio.`,
       confirmar: 'Volver a sortear',
     });
     if (ok) reemplazar.mutate(id);
@@ -225,7 +228,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
       <div className="resultado-cab">
         <div>
           <strong className="resultado-premio">{sorteo.premio.nombre}</strong>
-          <span className="tenue">Día {sorteo.dia} · {hora(sorteo.creadoEn)} · entre {plural(sorteo.pool, 'presente', 'presentes')}</span>
+          <span className="tenue">Día {sorteo.dia} · {hora(sorteo.creadoEn)} · {participacion(sorteo.pool, sorteo.presentes)}</span>
         </div>
         {sorteo.anulado ? (
           <span className="etiqueta alerta">Anulado</span>
@@ -250,7 +253,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
         ))}
       </ol>
       {reemplazados.length > 0 && (
-        <p className="tenue pequeno">No estaban: {reemplazados.map((g) => g.nombre).join(', ')}.</p>
+        <p className="tenue pequeno">Reemplazados por no estar presentes: {reemplazados.map((g) => g.nombre).join(', ')}.</p>
       )}
       {revelacion && <Presentacion reemplazo={revelacion} onCerrar={() => setRevelacion(null)} />}
     </div>

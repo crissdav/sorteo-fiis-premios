@@ -104,6 +104,15 @@ CREATE TABLE ajuste (
 );
 `,
   },
+  {
+    id: 3,
+    sql: `
+-- pool = quienes podían ganar (presentes que aún no tenían ese premio); presentes = asistentes del día.
+ALTER TABLE sorteo ADD COLUMN presentes INT;
+UPDATE sorteo s SET presentes = GREATEST(s.pool,
+  (SELECT count(*) FROM asistencia a WHERE a.dia = s.dia AND a.estado = 'PRESENTE'));
+`,
+  },
 ];
 
 export async function migrar() {

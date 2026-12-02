@@ -20,7 +20,8 @@ export interface Sorteo {
   id: number;
   dia: number;
   cantidad: number;
-  pool: number;
+  pool: number; // participantes: presentes que aún no tenían este premio
+  presentes: number; // asistentes del día
   anulado: boolean;
   creadoEn: string;
   anuladoEn: string | null;

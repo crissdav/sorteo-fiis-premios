@@ -20,7 +20,7 @@ export async function rutasAsistencia(app: FastifyInstance) {
       r = await parseAsistencia(new Uint8Array(buf));
     } catch (e) {
       req.log.error(e);
-      throw invalido('No se pudo leer el PDF. ¿Es el reporte de asistencia exportado desde la plataforma?');
+      throw invalido('No se pudo leer el PDF. Verifica que sea el reporte de asistencia exportado de la plataforma del Ciclo.');
     }
     if (!r.filas.length) throw invalido('No se encontró la tabla de asistencia en el PDF.');
 
@@ -55,7 +55,7 @@ export async function rutasAsistencia(app: FastifyInstance) {
       if (!imp) throw noEncontrado('Importación no encontrada.');
       if (imp.estado !== 'PENDIENTE') throw conflicto(`Esta importación ya está ${imp.estado.toLowerCase()}.`);
       const dia: number | null = body.dia ?? imp.dia;
-      if (!dia) throw invalido('No se pudo detectar el día en el PDF; indícalo manualmente.');
+      if (!dia) throw invalido('El PDF no indica el día; elígelo antes de confirmar.');
 
       const filas: FilaAsistencia[] = imp.filas;
       // Si el mismo documento aparece dos veces, prevalece "PRESENTE".

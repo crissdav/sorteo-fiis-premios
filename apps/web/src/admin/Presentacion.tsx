@@ -72,7 +72,7 @@ export function Presentacion({
       ) : anuncio ? (
         <EscenaAnuncio a={anuncio}>
           <button className="btn-sortear-grande" onClick={iniciar} disabled={pidiendo} autoFocus>
-            {pidiendo ? 'Sorteando…' : '¡Sortear!'}
+            {pidiendo ? 'Preparando…' : '¡Sortear!'}
           </button>
           {error && <p className="error presentacion-error" role="alert">{error}</p>}
         </EscenaAnuncio>

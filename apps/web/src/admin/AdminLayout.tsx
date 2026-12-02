@@ -50,7 +50,7 @@ function Login({ onEntrar }: { onEntrar: () => void }) {
         <h1>Sorteo de premios</h1>
         <p className="tenue">VIII Ciclo de Conferencias y Talleres FIIS 2026</p>
         <label className="campo">
-          <span>PIN</span>
+          <span>PIN de acceso</span>
           <input type="password" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} autoComplete="current-password" />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
@@ -96,7 +96,7 @@ function Panel({ onSalir }: { onSalir: () => void }) {
           <label className="selector-dia">
             <span>Día</span>
             <select value={dia ?? ''} onChange={(e) => setDia(Number(e.target.value))} disabled={!opcionesDia.length}>
-              {!opcionesDia.length && <option value="">Sin asistencia</option>}
+              {!opcionesDia.length && <option value="">Sin asistencia cargada</option>}
               {opcionesDia.map((d) => (
                 <option key={d.dia} value={d.dia}>Día {d.dia} · {d.presentes} presentes</option>
               ))}

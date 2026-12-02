@@ -17,7 +17,7 @@ export function PaginaPremios() {
         <button className="btn primario" onClick={() => setHoja('nuevo')}>Agregar premio</button>
       </div>
       {isLoading && <p className="tenue">Cargando…</p>}
-      {premios && !premios.length && <p className="tenue">Todavía no hay premios.</p>}
+      {premios && !premios.length && <p className="tenue">Aún no hay premios. Agrega el primero.</p>}
       {!!premios?.length && (
         <table className="tabla responsiva">
           <thead>
@@ -65,7 +65,7 @@ function useEliminarPremio() {
   return async (p: Premio, alTerminar?: () => void) => {
     const ok = await confirmar({
       titulo: `¿Eliminar “${p.nombre}”?`,
-      mensaje: p.tieneSorteos ? 'Ya no se podrá sortear. Los ganadores que tuvo siguen en el historial.' : 'Esta acción no se puede deshacer.',
+      mensaje: p.tieneSorteos ? 'Dejará de aparecer para sortear. Sus ganadores se conservan en el historial.' : 'Esta acción no se puede deshacer.',
       confirmar: 'Eliminar',
       destructivo: true,
     });
@@ -117,7 +117,7 @@ function HojaPremio({ premio, onCerrar }: { premio: Premio | null; onCerrar: () 
         </label>
         <label className="ios-fila">
           <span>Detalle</span>
-          <input value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Opcional: auspiciador…" maxLength={300} />
+          <input value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Opcional, p. ej. auspiciador" maxLength={300} />
         </label>
       </div>
       {premio && premio.entregados > 0 && <p className="ios-nota">Ya se sortearon {premio.entregados}.</p>}

@@ -33,7 +33,7 @@ export function PaginaHistorial() {
           </div>
         </div>
         {isLoading && <p className="tenue">Cargando…</p>}
-        {sorteos && !lista.length && <p className="tenue">Todavía no se ha realizado ningún sorteo.</p>}
+        {sorteos && !lista.length && <p className="tenue">Aún no hay sorteos.</p>}
       </section>
       {lista.map((s) => (
         <section key={s.id} className="panel">

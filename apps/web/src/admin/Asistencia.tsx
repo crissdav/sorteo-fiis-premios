@@ -30,7 +30,7 @@ function Subida({ onLeido }: { onLeido: (p: VistaPrevia) => void }) {
   const elegir = (f?: File) => {
     if (!f) return;
     setError('');
-    if (!f.name.toLowerCase().endsWith('.pdf')) return setError('Selecciona el PDF del reporte de asistencia.');
+    if (!f.name.toLowerCase().endsWith('.pdf')) return setError('El archivo debe ser un PDF.');
     subir.mutate(f);
   };
   const soltar = (e: DragEvent) => {
@@ -47,8 +47,8 @@ function Subida({ onLeido }: { onLeido: (p: VistaPrevia) => void }) {
         onDragLeave={() => setEncima(false)}
         onDrop={soltar}
       >
-        <p><strong>Arrastra aquí el PDF del reporte de asistencia</strong></p>
-        <p className="tenue">El que se exporta desde la plataforma del Ciclo. Se tomarán solo las personas en estado “Presente”.</p>
+        <p><strong>Sube el reporte de asistencia en PDF</strong></p>
+        <p className="tenue">Expórtalo desde la plataforma del Ciclo. Solo participan quienes figuran como “Presente”. También puedes arrastrarlo aquí.</p>
         <button className="btn primario" onClick={() => input.current?.click()} disabled={subir.isPending}>
           {subir.isPending ? 'Leyendo el PDF…' : 'Elegir PDF'}
         </button>
@@ -89,7 +89,7 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
   return (
     <section className="panel revision" aria-labelledby="t-revision">
       <div className="cab-seccion">
-        <h2 id="t-revision">Revisa la lectura del PDF</h2>
+        <h2 id="t-revision">Revisa antes de confirmar</h2>
         <span className="tenue">{previa.archivo}</span>
       </div>
 
@@ -103,11 +103,11 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
           <dd>{previa.ausentes}</dd>
         </div>
         <div>
-          <dt>Filas leídas</dt>
+          <dt>Total en el PDF</dt>
           <dd>{previa.totalFilas}</dd>
         </div>
         <div>
-          <dt>Fecha del reporte</dt>
+          <dt>Fecha</dt>
           <dd className="texto-dd">{previa.fecha ?? 'No indicada'}</dd>
         </div>
       </dl>
@@ -115,12 +115,12 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
       {previa.resumen.presentes !== null && (
         <p className={cuadra ? 'aviso' : 'error'}>
           {cuadra
-            ? `Coincide con el resumen del PDF (${previa.resumen.presentes} presentes de ${previa.resumen.total}).`
-            : `El resumen del PDF dice ${previa.resumen.presentes} presentes, pero se leyeron ${previa.presentes}. Revisa la lista antes de confirmar.`}
+            ? `Coincide con el resumen del PDF: ${previa.resumen.presentes} presentes de ${previa.resumen.total}.`
+            : `El resumen del PDF indica ${previa.resumen.presentes} presentes, pero se leyeron ${previa.presentes}. Revisa la lista antes de confirmar.`}
         </p>
       )}
       {previa.presentes === 0 && (
-        <p className="error">No hay nadie en estado “Presente” en este PDF. Si el reporte se generó antes de tomar asistencia, expórtalo de nuevo.</p>
+        <p className="error">Nadie figura como “Presente” en este PDF. Si se exportó antes de tomar asistencia, vuelve a exportarlo.</p>
       )}
       {previa.advertencias.length > 0 && (
         <details className="advertencias">
@@ -137,10 +137,10 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
           </select>
         </label>
         <p className="tenue crece">
-          {previa.dia === null ? 'No se detectó el día en el PDF; elígelo manualmente. ' : ''}
+          {previa.dia === null ? 'El PDF no indica el día; elígelo. ' : ''}
           {existente
-            ? `Reemplazará la asistencia ya cargada del día ${dia} (${existente.presentes} presentes, ${existente.archivo}). Los sorteos ya hechos se conservan.`
-            : `Será la asistencia del día ${dia}.`}
+            ? `Reemplazará la asistencia del día ${dia} (${existente.presentes} presentes, ${existente.archivo}). Los sorteos ya hechos se conservan.`
+            : `Se usará como asistencia del día ${dia}.`}
         </p>
         <button className="btn texto" onClick={() => descartar.mutate()} disabled={descartar.isPending || confirmar.isPending}>Descartar</button>
         <button className="btn primario grande" onClick={() => confirmar.mutate()} disabled={confirmar.isPending}>
@@ -150,7 +150,7 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
       {error && <p className="error" role="alert">{error}</p>}
 
       <div className="cab-seccion">
-        <h3 className="subtitulo">Personas leídas</h3>
+        <h3 className="subtitulo">Personas en el PDF</h3>
         <label className="interruptor">
           <input type="checkbox" checked={soloPresentes} onChange={(e) => setSoloPresentes(e.target.checked)} />
           Solo presentes
@@ -170,7 +170,7 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
                 <td className="celda-etiqueta"><span className={`etiqueta ${f.estado === 'PRESENTE' ? 'presente' : f.estado === 'OTRO' ? 'alerta' : ''}`}>{f.estadoTexto || 'Sin estado'}</span></td>
               </tr>
             ))}
-            {!filas.length && <tr><td colSpan={4} className="tenue">No hay filas para mostrar.</td></tr>}
+            {!filas.length && <tr><td colSpan={4} className="tenue">No hay personas para mostrar.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -239,7 +239,7 @@ function ListaParticipantes() {
                   <td className="num celda-premios" data-label="Premios">{p.premiosGanados || ''}</td>
                 </tr>
               ))}
-              {!data?.length && <tr><td colSpan={4} className="tenue">Nadie coincide con la búsqueda.</td></tr>}
+              {!data?.length && <tr><td colSpan={4} className="tenue">{termino ? 'Nadie coincide con la búsqueda.' : 'No hay personas en esta lista.'}</td></tr>}
             </tbody>
           </table>
         </div>
