@@ -1,5 +1,5 @@
-import { useRef, useState, type DragEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Participante, type VistaPrevia } from '../lib/api';
 import { hora, plural, useDia, useDias } from './hooks';
 
@@ -199,11 +199,18 @@ function DiasCargados() {
 function ListaParticipantes() {
   const { dia } = useDia();
   const [buscar, setBuscar] = useState('');
+  const [termino, setTermino] = useState(''); // lo que se envía al servidor, 250 ms después de dejar de escribir
   const [estado, setEstado] = useState('PRESENTE');
+  useEffect(() => {
+    const t = window.setTimeout(() => setTermino(buscar.trim()), 250);
+    return () => clearTimeout(t);
+  }, [buscar]);
   const { data, isLoading } = useQuery({
-    queryKey: ['participantes', dia, estado, buscar],
-    queryFn: () => api<Participante[]>(`/api/participantes?dia=${dia}&estado=${estado}&buscar=${encodeURIComponent(buscar)}`),
+    queryKey: ['participantes', dia, estado, termino],
+    queryFn: () => api<Participante[]>(`/api/participantes?dia=${dia}&estado=${estado}&buscar=${encodeURIComponent(termino)}`),
     enabled: !!dia,
+    // Mientras llega la nueva búsqueda se siguen mostrando los resultados anteriores (sin parpadeo ni saltos)
+    placeholderData: keepPreviousData,
   });
   if (!dia) return null;
   return (
@@ -220,7 +227,7 @@ function ListaParticipantes() {
         </div>
       </div>
       {isLoading ? <p className="tenue">Cargando…</p> : (
-        <div className="tabla-scroll">
+        <div className="tabla-scroll alto-fijo">
           <table className="tabla compacta">
             <thead><tr><th>Participante</th><th>Documento</th><th>Asistencia</th><th className="num">Premios ganados</th></tr></thead>
             <tbody>

@@ -170,6 +170,8 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var
 .acciones-fila { text-align: right; white-space: nowrap; }
 .tabla-scroll { max-height: 26rem; overflow: auto; border: 1px solid var(--linea); border-radius: var(--r-chico); }
 .tabla-scroll thead th { position: sticky; top: 0; background: var(--blanco); }
+/* Altura constante: al filtrar, la página no cambia de tamaño ni salta */
+.tabla-scroll.alto-fijo { height: 26rem; }
 
 /* Asistencia */
 .zona-pdf {
