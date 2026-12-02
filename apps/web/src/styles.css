@@ -412,6 +412,37 @@ dialog::backdrop { background: rgba(2, 30, 70, 0.38); backdrop-filter: blur(3px)
   background: var(--alerta); color: var(--blanco); padding: 0.4rem 1rem; border-radius: 99px; font-weight: 600; white-space: nowrap;
 }
 
+/* =================== Presentación del sorteo (modal a pantalla completa) =================== */
+.btn.ancho { width: 100%; }
+dialog.presentacion {
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+dialog.presentacion[open] { display: flex; animation: presentacion-entrar 0.35s ease-out both; }
+dialog.presentacion::backdrop { background: var(--marino); }
+.presentacion-controles { display: flex; align-items: center; gap: 0.5rem; flex: none; }
+.btn-completa.visible { display: block; opacity: 0.85; }
+.presentacion-cerrar {
+  width: 2.75rem; height: 2.75rem; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(255, 255, 255, 0.12); color: var(--blanco); font-size: 1.15rem;
+}
+.presentacion-cerrar:hover { background: rgba(255, 255, 255, 0.22); }
+.btn-sortear-grande {
+  align-self: flex-start; margin-top: 1.25rem; border: none; cursor: pointer;
+  padding: 0.85em 2.2em; border-radius: 999px; min-height: 3.5rem;
+  background: var(--cian); color: var(--marino);
+  font-family: var(--display); font-weight: 800; font-size: clamp(1.3rem, 2.6vw, 2.6rem);
+  box-shadow: 0 0 0 0 rgba(41, 182, 232, 0.55); animation: latido 1.8s ease-out infinite;
+}
+.btn-sortear-grande:hover:not(:disabled) { background: #5ccbf0; }
+.btn-sortear-grande:disabled { animation: none; opacity: 0.7; cursor: wait; }
+.presentacion-error { align-self: flex-start; margin-top: 0.75rem; }
+.presentacion-pie { display: flex; justify-content: center; padding: 0 1.25rem 1.5rem; }
+.presentacion-pie .btn-sortear-grande { align-self: center; margin-top: 0; animation: subir 0.5s ease-out both; }
+@keyframes latido { 70% { box-shadow: 0 0 0 22px rgba(41, 182, 232, 0); } 100% { box-shadow: 0 0 0 0 rgba(41, 182, 232, 0); } }
+@keyframes presentacion-entrar { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
+
 /* =================== ≥ 640px: celular grande / tablet chica =================== */
 @media (min-width: 640px) {
   .contenido { padding-inline: 1.25rem; }

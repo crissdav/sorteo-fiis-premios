@@ -103,7 +103,7 @@ export async function rutasSorteos(app: FastifyInstance) {
     await pool.query(`DELETE FROM ajuste WHERE clave = 'pantalla_anuncio'`); // el resultado reemplaza al anuncio
     emitir('sorteo:resultado', { sorteo, muestra });
     emitir('premios:actualizados', (await pool.query(SQL_PREMIOS)).rows);
-    return sorteo;
+    return { ...sorteo, muestra }; // muestra: nombres para la animación del panel
   });
 
   /** Anula un sorteo completo y devuelve el stock. */
@@ -158,7 +158,7 @@ export async function rutasSorteos(app: FastifyInstance) {
     });
     const sorteo = await detalleSorteo(pool, r.sorteoId);
     emitir('ganador:reemplazado', { sorteo, anterior: r.anterior, nuevo: r.nuevo, muestra: r.muestra });
-    return { sorteo, anterior: r.anterior, nuevo: r.nuevo };
+    return { sorteo, anterior: r.anterior, nuevo: r.nuevo, muestra: r.muestra };
   });
 
   /** Cuántos presentes pueden ganar este premio (los que aún no lo ganaron). */

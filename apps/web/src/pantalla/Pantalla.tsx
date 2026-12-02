@@ -3,44 +3,43 @@ import type { Ganador, Sorteo } from '../lib/api';
 import { useConectado, useEvento } from '../lib/socket';
 import { Logos } from '../admin/AdminLayout';
 
-type Estado =
-  | { tipo: 'espera' }
-  | { tipo: 'anuncio'; premio: string; descripcion: string | null; cantidad: number; participantes: number; dia: number }
-  | { tipo: 'sorteo'; sorteo: Sorteo; muestra: string[]; revelados: number; girando: boolean; reemplazo?: number };
+/** Escena de un sorteo: cuántos ganadores se ven y si la ruleta está girando. */
+export interface EscenaSorteoEstado {
+  sorteo: Sorteo;
+  revelados: number;
+  girando: boolean;
+  reemplazo?: number; // puesto que se está volviendo a sortear
+}
+
+export interface Anuncio {
+  premio: string;
+  descripcion: string | null;
+  cantidad: number;
+  participantes: number;
+  dia: number;
+}
 
 const reducirMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ocultarDoc = (doc: string) => (doc.startsWith('NOM:') ? '' : `Doc. ••••${doc.slice(-4)}`);
 
-export function Pantalla() {
-  const [titulo, setTitulo] = useState('VIII Ciclo de Conferencias y Talleres FIIS 2026');
-  const [estado, setEstado] = useState<Estado>({ tipo: 'espera' });
+/**
+ * Animación de la revelación: hace girar nombres al azar (solo efecto visual; el resultado ya lo decidió
+ * el servidor) y revela a los ganadores uno por uno. La usan el proyector y el modal del panel.
+ */
+export function useRevelacion() {
+  const [escena, setEscena] = useState<EscenaSorteoEstado | null>(null);
   const [nombreGiro, setNombreGiro] = useState('');
-  const conectado = useConectado();
   const temporizadores = useRef<number[]>([]);
 
-  const limpiarTiempos = () => {
+  const limpiarTiempos = useCallback(() => {
     temporizadores.current.forEach(clearTimeout);
     temporizadores.current = [];
-  };
-  const despues = (ms: number, fn: () => void) => temporizadores.current.push(window.setTimeout(fn, ms));
-
-  // Estado inicial: el último sorteo válido (por si se recarga la pantalla)
-  useEffect(() => {
-    fetch('/api/pantalla/estado')
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.titulo) setTitulo(d.titulo);
-        if (d.anuncio) {
-          const a = d.anuncio;
-          setEstado({ tipo: 'anuncio', premio: a.premio.nombre, descripcion: a.premio.descripcion, cantidad: a.cantidad, participantes: a.participantes, dia: a.dia });
-        } else if (d.ultimo) setEstado({ tipo: 'sorteo', sorteo: d.ultimo, muestra: [], revelados: Infinity, girando: false });
-      })
-      .catch(() => {});
-    return limpiarTiempos;
   }, []);
+  const despues = (ms: number, fn: () => void) => temporizadores.current.push(window.setTimeout(fn, ms));
+  useEffect(() => limpiarTiempos, [limpiarTiempos]);
 
-  /** Hace girar nombres al azar y desacelera; al final llama a `alTerminar`. */
+  /** Hace girar nombres y desacelera; al final llama a `alTerminar`. */
   const girar = useCallback((muestra: string[], duracion: number, alTerminar: () => void) => {
     if (!muestra.length || reducirMovimiento()) return alTerminar();
     let t = 0;
@@ -58,56 +57,94 @@ export function Pantalla() {
   const revelarSorteo = useCallback(
     (sorteo: Sorteo, muestra: string[]) => {
       limpiarTiempos();
-      const activos = sorteo.ganadores.filter((g) => !g.reemplazado);
-      const n = activos.length;
-      setEstado({ tipo: 'sorteo', sorteo, muestra, revelados: 0, girando: true });
-      // Duración por ganador: el primero tiene más suspenso; con muchos ganadores se acelera.
+      const n = sorteo.ganadores.filter((g) => !g.reemplazado).length;
+      setEscena({ sorteo, revelados: 0, girando: true });
+      // El primero tiene más suspenso; con muchos ganadores se acelera.
       const primero = 3200;
       const siguiente = n > 10 ? 500 : n > 5 ? 900 : 1500;
       const revelar = (k: number) => {
-        setEstado((e) => (e.tipo === 'sorteo' && e.sorteo.id === sorteo.id ? { ...e, revelados: k, girando: k < n } : e));
+        setEscena((e) => (e && e.sorteo.id === sorteo.id ? { ...e, revelados: k, girando: k < n } : e));
         if (k < n) girar(muestra, siguiente, () => revelar(k + 1));
       };
       girar(muestra, primero, () => revelar(1));
     },
-    [girar],
+    [girar, limpiarTiempos],
   );
+
+  const revelarReemplazo = useCallback(
+    (sorteo: Sorteo, muestra: string[], orden: number) => {
+      limpiarTiempos();
+      setEscena({ sorteo, revelados: Infinity, girando: true, reemplazo: orden });
+      girar(muestra, 2600, () => setEscena((e) => (e ? { ...e, girando: false } : e)));
+    },
+    [girar, limpiarTiempos],
+  );
+
+  /** Muestra todo de inmediato (botón "Saltar" o al recargar). */
+  const mostrarTodo = useCallback(
+    (sorteo?: Sorteo) => {
+      limpiarTiempos();
+      setEscena((e) => {
+        const s = sorteo ?? e?.sorteo;
+        return s ? { sorteo: s, revelados: Infinity, girando: false, reemplazo: e?.reemplazo } : null;
+      });
+    },
+    [limpiarTiempos],
+  );
+
+  const marcarAnulado = useCallback((id: number) => {
+    setEscena((e) => (e && e.sorteo.id === id ? { ...e, sorteo: { ...e.sorteo, anulado: true }, girando: false, revelados: Infinity } : e));
+  }, []);
+
+  const detener = useCallback(() => {
+    limpiarTiempos();
+    setEscena(null);
+  }, [limpiarTiempos]);
+
+  const terminado = !!escena && !escena.girando && escena.revelados >= escena.sorteo.ganadores.filter((g) => !g.reemplazado).length;
+
+  return { escena, nombreGiro, terminado, revelarSorteo, revelarReemplazo, mostrarTodo, marcarAnulado, detener };
+}
+
+/** Pantalla pública del proyector (segunda pantalla opcional, sincronizada en tiempo real). */
+export function Pantalla() {
+  const [titulo, setTitulo] = useState('VIII Ciclo de Conferencias y Talleres FIIS 2026');
+  const [anuncio, setAnuncio] = useState<Anuncio | null>(null);
+  const conectado = useConectado();
+  const r = useRevelacion();
+  const { revelarSorteo, revelarReemplazo, mostrarTodo, marcarAnulado, detener } = r;
+
+  // Estado inicial (por si se recarga): el anuncio pendiente o el último sorteo válido
+  useEffect(() => {
+    fetch('/api/pantalla/estado')
+      .then((res) => res.json())
+      .then((d) => {
+        if (d.titulo) setTitulo(d.titulo);
+        if (d.anuncio) {
+          const a = d.anuncio;
+          setAnuncio({ premio: a.premio.nombre, descripcion: a.premio.descripcion, cantidad: a.cantidad, participantes: a.participantes, dia: a.dia });
+        } else if (d.ultimo) mostrarTodo(d.ultimo);
+      })
+      .catch(() => {});
+  }, [mostrarTodo]);
 
   useEvento(
     'sorteo:resultado',
-    useCallback((d: { sorteo: Sorteo; muestra: string[] }) => revelarSorteo(d.sorteo, d.muestra), [revelarSorteo]),
+    useCallback((d: { sorteo: Sorteo; muestra: string[] }) => { setAnuncio(null); revelarSorteo(d.sorteo, d.muestra); }, [revelarSorteo]),
   );
-
   useEvento(
     'ganador:reemplazado',
-    useCallback(
-      (d: { sorteo: Sorteo; nuevo: { orden: number }; muestra: string[] }) => {
-        limpiarTiempos();
-        setEstado({ tipo: 'sorteo', sorteo: d.sorteo, muestra: d.muestra, revelados: Infinity, girando: true, reemplazo: d.nuevo.orden });
-        girar(d.muestra, 2600, () =>
-          setEstado((e) => (e.tipo === 'sorteo' ? { ...e, girando: false } : e)),
-        );
-      },
-      [girar],
-    ),
+    useCallback((d: { sorteo: Sorteo; nuevo: { orden: number }; muestra: string[] }) => { setAnuncio(null); revelarReemplazo(d.sorteo, d.muestra, d.nuevo.orden); }, [revelarReemplazo]),
   );
-
-  useEvento(
-    'sorteo:anulado',
-    useCallback((d: { id: number }) => {
-      setEstado((e) => (e.tipo === 'sorteo' && e.sorteo.id === d.id ? { ...e, sorteo: { ...e.sorteo, anulado: true }, girando: false, revelados: Infinity } : e));
-    }, []),
-  );
-
+  useEvento('sorteo:anulado', useCallback((d: { id: number }) => marcarAnulado(d.id), [marcarAnulado]));
   useEvento(
     'pantalla:anuncio',
     useCallback((d: { premio: { nombre: string; descripcion: string | null }; cantidad: number; participantes: number; dia: number }) => {
-      limpiarTiempos();
-      setEstado({ tipo: 'anuncio', premio: d.premio.nombre, descripcion: d.premio.descripcion, cantidad: d.cantidad, participantes: d.participantes, dia: d.dia });
-    }, []),
+      detener();
+      setAnuncio({ premio: d.premio.nombre, descripcion: d.premio.descripcion, cantidad: d.cantidad, participantes: d.participantes, dia: d.dia });
+    }, [detener]),
   );
-
-  useEvento('pantalla:limpiar', useCallback(() => { limpiarTiempos(); setEstado({ tipo: 'espera' }); }, []));
+  useEvento('pantalla:limpiar', useCallback(() => { detener(); setAnuncio(null); }, [detener]));
 
   return (
     <div className="pantalla">
@@ -119,7 +156,11 @@ export function Pantalla() {
         <BotonCompleta />
       </header>
 
-      {estado.tipo === 'espera' && (
+      {r.escena ? (
+        <EscenaSorteo e={r.escena} nombreGiro={r.nombreGiro} />
+      ) : anuncio ? (
+        <EscenaAnuncio a={anuncio} />
+      ) : (
         <main className="escena espera">
           <img className="espera-logo" src="/logos/ciclo-viii.webp" alt="" />
           <h1 className="titular">Sorteo de premios</h1>
@@ -127,25 +168,26 @@ export function Pantalla() {
         </main>
       )}
 
-      {estado.tipo === 'anuncio' && (
-        <main className="escena anuncio" key={`a-${estado.premio}-${estado.cantidad}`}>
-          <p className="bajada">Ahora sorteamos</p>
-          <h1 className="titular premio-anuncio">{estado.premio}</h1>
-          {estado.descripcion && <p className="bajada tenue-p">{estado.descripcion}</p>}
-          <p className="detalle-anuncio">
-            <strong>{estado.cantidad}</strong> {estado.cantidad === 1 ? 'ganador' : 'ganadores'} entre <strong>{estado.participantes}</strong> presentes del día {estado.dia}
-          </p>
-        </main>
-      )}
-
-      {estado.tipo === 'sorteo' && <EscenaSorteo e={estado} nombreGiro={nombreGiro} />}
-
       {!conectado && <p className="pantalla-desconectada">Reconectando con el servidor…</p>}
     </div>
   );
 }
 
-function EscenaSorteo({ e, nombreGiro }: { e: Extract<Estado, { tipo: 'sorteo' }>; nombreGiro: string }) {
+export function EscenaAnuncio({ a, children }: { a: Anuncio; children?: React.ReactNode }) {
+  return (
+    <main className="escena anuncio" key={`a-${a.premio}-${a.cantidad}`}>
+      <p className="bajada">Ahora sorteamos</p>
+      <h1 className="titular premio-anuncio">{a.premio}</h1>
+      {a.descripcion && <p className="bajada tenue-p">{a.descripcion}</p>}
+      <p className="detalle-anuncio">
+        <strong>{a.cantidad}</strong> {a.cantidad === 1 ? 'ganador' : 'ganadores'} entre <strong>{a.participantes}</strong> presentes del día {a.dia}
+      </p>
+      {children}
+    </main>
+  );
+}
+
+export function EscenaSorteo({ e, nombreGiro }: { e: EscenaSorteoEstado; nombreGiro: string }) {
   const activos = e.sorteo.ganadores.filter((g) => !g.reemplazado).sort((a, b) => a.orden - b.orden);
   const visibles = activos.slice(0, e.revelados);
   const n = activos.length;
@@ -183,7 +225,6 @@ function EscenaSorteo({ e, nombreGiro }: { e: Extract<Estado, { tipo: 'sorteo' }
           ))}
         </ol>
       )}
-
     </main>
   );
 }
@@ -200,7 +241,7 @@ function BoletoGanador({ g, nuevo }: { g: Ganador; nuevo: boolean }) {
   );
 }
 
-function BotonCompleta() {
+export function BotonCompleta({ elemento }: { elemento?: () => HTMLElement | null }) {
   const [completa, setCompleta] = useState(!!document.fullscreenElement);
   useEffect(() => {
     const f = () => setCompleta(!!document.fullscreenElement);
@@ -209,7 +250,7 @@ function BotonCompleta() {
   }, []);
   if (completa) return null;
   return (
-    <button className="btn-completa" onClick={() => document.documentElement.requestFullscreen?.()}>
+    <button className="btn-completa" onClick={() => (elemento?.() ?? document.documentElement).requestFullscreen?.()}>
       Pantalla completa
     </button>
   );

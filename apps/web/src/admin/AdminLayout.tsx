@@ -55,7 +55,6 @@ function Login({ onEntrar }: { onEntrar: () => void }) {
         </label>
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn primario grande" disabled={!pin || cargando}>{cargando ? 'Verificando…' : 'Entrar'}</button>
-        <a className="enlace" href="/pantalla" target="_blank" rel="noreferrer">Abrir la pantalla del proyector</a>
       </form>
     </main>
   );
@@ -105,9 +104,6 @@ function Panel({ onSalir }: { onSalir: () => void }) {
           </label>
           <div className="barra-der">
             <span className={`punto ${conectado ? 'ok' : ''}`} title={conectado ? 'Conectado en tiempo real' : 'Sin conexión en tiempo real'} />
-            <a className="btn secundario boton-icono" href="/pantalla" target="_blank" rel="noreferrer" aria-label="Abrir pantalla del proyector">
-              <Icono d={ICONOS.pantalla} /><span className="solo-ancho">Abrir pantalla</span>
-            </a>
             <button className="btn texto boton-icono" onClick={onSalir} aria-label="Salir">
               <Icono d={ICONOS.salir} /><span className="solo-ancho">Salir</span>
             </button>
@@ -132,7 +128,6 @@ const ICONOS = {
   premios: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3-5-1s3 1 5 1c2 0 5 1 5-1s-3.5-2-5 1',
   asistencia: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M15.5 12l2 2 4-4',
   historial: 'M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4',
-  pantalla: 'M3 5h18v11H3zM8 20h8M12 16v4',
   salir: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
 };
 

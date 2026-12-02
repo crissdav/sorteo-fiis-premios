@@ -3,7 +3,9 @@ import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Sorteo } from '../lib/api';
 import { useAvisar, useConfirmar } from '../ui/Modales';
+import type { Anuncio } from '../pantalla/Pantalla';
 import { hora, plural, useDia, useDias, usePremios, useSorteos } from './hooks';
+import { Presentacion } from './Presentacion';
 
 export function PaginaSorteo() {
   const qc = useQueryClient();
@@ -17,6 +19,8 @@ export function PaginaSorteo() {
   const { data: pantalla } = useQuery({ queryKey: ['pantalla'], queryFn: () => api<{ limpiaHasta: number }>('/api/pantalla/estado') });
   const [premioId, setPremioId] = useState<number | ''>('');
   const [cantidad, setCantidad] = useState(1);
+  // Modal de presentación abierto con el anuncio del premio a sortear
+  const [presentacion, setPresentacion] = useState<{ anuncio: Anuncio; premioId: number; cantidad: number } | null>(null);
 
   const presentes = dias?.find((d) => d.dia === dia)?.presentes ?? 0;
   const conStock = premios?.filter((p) => p.stockDisponible > 0) ?? [];
@@ -50,20 +54,22 @@ export function PaginaSorteo() {
     qc.invalidateQueries({ queryKey: ['elegibles'] });
   };
 
-  const sortear = useMutation({
-    mutationFn: () => api<Sorteo>('/api/sorteos', { body: { premioId, cantidad, dia } }),
-    onSuccess: refrescar,
-    onError: (e: Error) => avisar({ tipo: 'error', texto: e.message }),
-  });
+  /** Abre el modal con el anuncio del premio. Si hay un proyector externo abierto, también lo anuncia ahí. */
+  const abrirPresentacion = () => {
+    if (!premio || !dia) return;
+    setPresentacion({
+      premioId: premio.id,
+      cantidad,
+      anuncio: { premio: premio.nombre, descripcion: premio.descripcion, cantidad, participantes, dia },
+    });
+    api('/api/pantalla/anuncio', { body: { premioId: premio.id, cantidad, dia } }).catch(() => {});
+  };
 
-  const anunciar = useMutation({
-    mutationFn: () => api<{ pantallas: number }>('/api/pantalla/anuncio', { body: { premioId, cantidad, dia } }),
-    onSuccess: (r) =>
-      r.pantallas > 0
-        ? avisar({ tipo: 'ok', texto: 'Premio mostrado en la pantalla' })
-        : avisar({ tipo: 'error', texto: 'No hay ninguna pantalla abierta. Pulsa “Abrir pantalla”; mostrará este premio al cargar.' }),
-    onError: (e: Error) => avisar({ tipo: 'error', texto: e.message }),
-  });
+  const sortear = (p: { premioId: number; cantidad: number }) =>
+    api<Sorteo & { muestra: string[] }>('/api/sorteos', { body: { ...p, dia } }).then(({ muestra, ...sorteo }) => {
+      refrescar();
+      return { sorteo, muestra };
+    });
 
   const limpiar = useMutation({
     mutationFn: () => api<{ limpiaHasta: number }>('/api/pantalla/limpiar', { method: 'POST' }),
@@ -103,7 +109,7 @@ export function PaginaSorteo() {
     );
 
   const hayAlgo = premioId !== '' || cantidad !== 1 || !!actual;
-  const puedeSortear = !!premio && !!dia && cantidad >= 1 && cantidad <= maximo && !sortear.isPending;
+  const puedeSortear = !!premio && !!dia && cantidad >= 1 && cantidad <= maximo;
 
   return (
     <div className="rejilla-sorteo">
@@ -141,27 +147,31 @@ export function PaginaSorteo() {
           {premio && elegibles && maximo === 0 && <p className="error">Todos los presentes de hoy ya ganaron este premio.</p>}
         </div>
 
-        <div className="acciones">
-          <button className="btn secundario grande" disabled={!premio || anunciar.isPending} onClick={() => anunciar.mutate()}>
-            Mostrar en pantalla
-          </button>
-          <button className="btn primario grande" disabled={!puedeSortear} onClick={() => sortear.mutate()}>
-            {sortear.isPending ? 'Sorteando…' : 'Sortear'}
-          </button>
-        </div>
+        <button className="btn primario grande ancho" disabled={!puedeSortear} onClick={abrirPresentacion}>
+          Sortear
+        </button>
       </section>
 
       <section className="panel" aria-labelledby="t-resultado">
         <h2 id="t-resultado" className="sr">Ganadores</h2>
-        {actual ? (
+        {/* El resultado aparece recién al cerrar la presentación */}
+        {actual && !presentacion ? (
           <ResultadoSorteo sorteo={actual} />
         ) : (
           <div className="sin-resultado">
             <img src="/logos/ciclo-viii.webp" alt="" />
-            <p className="tenue">Los ganadores aparecerán aquí y en el proyector.</p>
+            <p className="tenue">Los ganadores aparecerán aquí después del sorteo.</p>
           </div>
         )}
       </section>
+
+      {presentacion && (
+        <Presentacion
+          anuncio={presentacion.anuncio}
+          sortear={() => sortear(presentacion)}
+          onCerrar={() => setPresentacion(null)}
+        />
+      )}
     </div>
   );
 }
@@ -175,9 +185,12 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
     qc.invalidateQueries({ queryKey: ['premios'] });
     qc.invalidateQueries({ queryKey: ['elegibles'] });
   };
+  // El nuevo ganador se revela en el modal de presentación
+  const [revelacion, setRevelacion] = useState<{ sorteo: Sorteo; muestra: string[]; orden: number } | null>(null);
   const reemplazar = useMutation({
-    mutationFn: (id: number) => api<{ nuevo: { nombre: string } }>(`/api/ganadores/${id}/reemplazar`, { method: 'POST' }),
-    onSuccess: (r) => { refrescar(); avisar({ tipo: 'ok', texto: `Nuevo ganador: ${r.nuevo.nombre}` }); },
+    mutationFn: (id: number) =>
+      api<{ sorteo: Sorteo; nuevo: { orden: number }; muestra: string[] }>(`/api/ganadores/${id}/reemplazar`, { method: 'POST' }),
+    onSuccess: (r) => { refrescar(); setRevelacion({ sorteo: r.sorteo, muestra: r.muestra, orden: r.nuevo.orden }); },
     onError: (e: Error) => avisar({ tipo: 'error', texto: e.message }),
   });
   const anular = useMutation({
@@ -239,6 +252,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
       {reemplazados.length > 0 && (
         <p className="tenue pequeno">No estaban: {reemplazados.map((g) => g.nombre).join(', ')}.</p>
       )}
+      {revelacion && <Presentacion reemplazo={revelacion} onCerrar={() => setRevelacion(null)} />}
     </div>
   );
 }
