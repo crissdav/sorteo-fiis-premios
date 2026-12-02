@@ -26,11 +26,11 @@ export function PaginaSorteo() {
   const presentes = dias?.find((d) => d.dia === dia)?.presentes ?? 0;
   const conStock = premios?.filter((p) => p.stockDisponible > 0) ?? [];
   const premio = conStock.find((p) => p.id === premioId);
-  // Quienes ya ganaron este premio no vuelven a participar por él
+  // Cada persona gana un solo premio en todo el evento: quienes ya ganaron no vuelven a participar
   const { data: elegibles } = useQuery({
-    queryKey: ['elegibles', premioId, dia],
-    queryFn: () => api<{ elegibles: number; presentes: number }>(`/api/elegibles?premioId=${premioId}&dia=${dia}`),
-    enabled: !!premio && !!dia,
+    queryKey: ['elegibles', dia],
+    queryFn: () => api<{ elegibles: number; presentes: number }>(`/api/elegibles?dia=${dia}`),
+    enabled: !!dia,
   });
   const participantes = elegibles?.elegibles ?? presentes;
   const maximo = premio ? Math.min(premio.stockDisponible, participantes) : 0;
@@ -127,7 +127,7 @@ export function PaginaSorteo() {
             {conStock.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
           </select>
           {premio && elegibles && elegibles.elegibles > 0 && elegibles.elegibles < elegibles.presentes && (
-            <span className="pista">Participan {elegibles.elegibles} de {elegibles.presentes} presentes; {elegibles.presentes - elegibles.elegibles} ya {elegibles.presentes - elegibles.elegibles === 1 ? 'ganó' : 'ganaron'} este premio.</span>
+            <span className="pista">Participan {elegibles.elegibles} de {elegibles.presentes} presentes; {elegibles.presentes - elegibles.elegibles} ya {elegibles.presentes - elegibles.elegibles === 1 ? 'ganó' : 'ganaron'} un premio.</span>
           )}
         </label>
 
@@ -148,7 +148,7 @@ export function PaginaSorteo() {
             <button type="button" className="btn secundario" onClick={() => setCantidad((c) => Math.min(maximo, c + 1))} disabled={!premio || cantidad >= maximo} aria-label="Uno más">+</button>
             <button type="button" className="btn texto" onClick={() => setCantidad(maximo)} disabled={!premio || cantidad === maximo}>Todos</button>
           </div>
-          {premio && elegibles && maximo === 0 && <p className="error">Todos los presentes de hoy ya ganaron este premio.</p>}
+          {premio && elegibles && maximo === 0 && <p className="error">Todos los presentes de hoy ya ganaron un premio.</p>}
         </div>
 
         <button className="btn primario grande ancho" disabled={!puedeSortear} onClick={abrirPresentacion}>
@@ -206,7 +206,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
   const pedirAnular = async () => {
     const ok = await confirmar({
       titulo: '¿Anular este sorteo?',
-      mensaje: `Las ${sorteo.cantidad === 1 ? 'unidad vuelve' : `${sorteo.cantidad} unidades vuelven`} al stock y sus ganadores podrán participar de nuevo por “${sorteo.premio.nombre}”.`,
+      mensaje: `Las ${sorteo.cantidad === 1 ? 'unidad vuelve' : `${sorteo.cantidad} unidades vuelven`} al stock y sus ganadores podrán volver a participar.`,
       confirmar: 'Anular',
       destructivo: true,
     });
@@ -215,7 +215,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
   const pedirReemplazo = async (id: number, nombre: string, orden: number) => {
     const ok = await confirmar({
       titulo: `¿${nombre} no está?`,
-      mensaje: `Se elegirá a otra persona para el puesto ${orden} entre quienes aún no ganaron este premio.`,
+      mensaje: `Se elegirá a otra persona para el puesto ${orden} entre quienes aún no ganaron ningún premio.`,
       confirmar: 'Volver a sortear',
     });
     if (ok) reemplazar.mutate(id);
