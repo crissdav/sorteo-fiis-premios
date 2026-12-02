@@ -195,13 +195,14 @@ docker compose up -d --build
 
 ## Uso durante el evento
 
-1. En la laptop conectada al proyector abre `https://TU-DOMINIO/pantalla` y pulsa **Pantalla completa**.
-2. Desde otra laptop o un celular entra a `https://TU-DOMINIO/admin` con el PIN.
-3. **Asistencia** → sube el PDF del día → verifica que los presentes coincidan con el resumen → **Usar para el día N**.
-4. **Premios** → agrega cada premio con su cantidad.
-5. **Sortear** → elige el premio y la cantidad → **Mostrar en pantalla** → **Sortear**.
-6. Si un ganador no está, usa **No está, volver a sortear**.
-7. Al cerrar el día: **Historial → Descargar acta (CSV)**.
+1. En la laptop conectada al proyector entra a `https://TU-DOMINIO/admin` con el PIN.
+2. **Asistencia** → sube el PDF del día → verifica que los presentes coincidan con el resumen → **Usar para el día N**.
+3. **Premios** → agrega cada premio con su cantidad.
+4. **Sortear** → elige el premio y la cantidad → **Sortear**. Se abre la presentación: pulsa **Pantalla completa** y luego **¡Sortear!**. Al terminar, **Listo** muestra el resultado en el panel.
+5. Si un ganador no está, pulsa **No está**: el reemplazo también se presenta en pantalla completa.
+6. Al cerrar el día: **Historial → Descargar acta (CSV)**.
+
+Opcional: `https://TU-DOMINIO/pantalla` es una segunda pantalla de solo lectura que se sincroniza en tiempo real (útil si el panel se maneja desde otro equipo).
 
 ## Autor
 

@@ -80,7 +80,7 @@ docker compose logs -f app      # debe decir "Migración 1 aplicada" y "Server l
 docker compose logs caddy       # debe obtener el certificado
 ```
 
-Abre `https://tudominio.xyz/admin` y `https://tudominio.xyz/pantalla`.
+Abre `https://tudominio.xyz/admin`, ingresa el PIN y haz una prueba completa: sube el PDF, crea un premio, sortea y anula el sorteo de prueba.
 
 ## Operación
 
