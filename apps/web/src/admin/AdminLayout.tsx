@@ -123,10 +123,10 @@ function Panel({ onSalir }: { onSalir: () => void }) {
 export function Boleto({ pequeno }: { pequeno?: boolean }) {
   return (
     <svg className={`logo-boleto ${pequeno ? 'pequeno' : ''}`} viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="2" y="7" width="28" height="18" rx="3" fill="var(--boleto)" />
-      <circle cx="2" cy="16" r="4" fill="var(--fondo-logo, var(--papel))" />
-      <circle cx="30" cy="16" r="4" fill="var(--fondo-logo, var(--papel))" />
-      <path d="M11 9v14" stroke="var(--selva)" strokeWidth="1.6" strokeDasharray="2 2" />
+      <rect x="2" y="7" width="28" height="18" rx="3" fill="var(--cian)" />
+      <circle cx="2" cy="16" r="4" fill="var(--fondo-logo, var(--fondo))" />
+      <circle cx="30" cy="16" r="4" fill="var(--fondo-logo, var(--fondo))" />
+      <path d="M11 9v14" stroke="var(--marino)" strokeWidth="1.6" strokeDasharray="2 2" />
     </svg>
   );
 }

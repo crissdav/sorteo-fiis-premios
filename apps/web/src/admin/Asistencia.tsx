@@ -228,7 +228,7 @@ function ListaParticipantes() {
                 <tr key={p.documento}>
                   <td>{p.nombre}</td>
                   <td>{p.tipoDocumento} {p.documento.startsWith('NOM:') ? '—' : p.documento}</td>
-                  <td><span className={`etiqueta ${p.estado === 'PRESENTE' ? 'stock' : ''}`}>{p.estado === 'PRESENTE' ? 'Presente' : p.estado === 'AUSENTE' ? 'Ausente' : 'Otro'}</span></td>
+                  <td><span className={`etiqueta ${p.estado === 'PRESENTE' ? 'presente' : ''}`}>{p.estado === 'PRESENTE' ? 'Presente' : p.estado === 'AUSENTE' ? 'Ausente' : 'Otro'}</span></td>
                   <td className="num">{p.premiosGanados || ''}</td>
                 </tr>
               ))}
