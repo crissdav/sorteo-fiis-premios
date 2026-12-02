@@ -1,0 +1,28 @@
+{
+  "name": "api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "test:parser": "tsx src/scripts/test-parser.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "pdfjs-dist": "^4.10.38",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "tsx": "^4.23.15",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1"
+  }
+}

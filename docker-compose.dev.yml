@@ -1,0 +1,14 @@
+# Solo la base de datos, para desarrollar en local con `npm run dev:api` y `npm run dev:web`
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: sorteo
+      POSTGRES_USER: sorteo
+      POSTGRES_PASSWORD: sorteo
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-dev:/var/lib/postgresql/data
+volumes:
+  db-dev:

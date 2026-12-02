@@ -1,0 +1,190 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { pool, tx, type Tx } from '../db.js';
+import { conflicto, invalido, noEncontrado } from '../lib/errores.js';
+import { elegir } from '../lib/random.js';
+import { emitir } from '../realtime.js';
+import { SQL_PREMIOS } from './premios.js';
+
+interface Persona {
+  documento: string;
+  nombre: string;
+}
+
+async function presentes(c: Tx | typeof pool, dia: number): Promise<Persona[]> {
+  const { rows } = await c.query<Persona>(
+    `SELECT p.documento, p.nombre FROM asistencia a JOIN participante p ON p.documento = a.documento
+     WHERE a.dia = $1 AND a.estado = 'PRESENTE' ORDER BY p.documento`,
+    [dia],
+  );
+  return rows;
+}
+
+/** Nombres al azar del pool para la animación de la pantalla (no influyen en el resultado). */
+const muestraAnimacion = (pool: Persona[]) => elegir(pool, Math.min(pool.length, 40)).map((p) => p.nombre);
+
+export async function detalleSorteo(c: Tx | typeof pool, id: number) {
+  const { rows } = await c.query(
+    `SELECT s.id, s.dia, s.cantidad, s.pool, s.anulado, s.creado_en AS "creadoEn", s.anulado_en AS "anuladoEn",
+            json_build_object('id', p.id, 'nombre', p.nombre, 'descripcion', p.descripcion) AS premio,
+            COALESCE((SELECT json_agg(json_build_object('id', g.id, 'documento', g.documento, 'nombre', g.nombre,
+                                                       'orden', g.orden, 'reemplazado', g.reemplazado) ORDER BY g.orden, g.id)
+                      FROM ganador g WHERE g.sorteo_id = s.id), '[]') AS ganadores
+     FROM sorteo s JOIN premio p ON p.id = s.premio_id WHERE s.id = $1`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
+export async function rutasSorteos(app: FastifyInstance) {
+  app.addHook('preHandler', app.autenticar);
+
+  /** Ejecuta un sorteo: descuenta stock y elige N ganadores distintos entre los presentes del día. */
+  app.post('/api/sorteos', async (req) => {
+    const b = z
+      .object({
+        premioId: z.coerce.number().int(),
+        cantidad: z.coerce.number().int().min(1, 'La cantidad debe ser al menos 1').max(1000),
+        dia: z.coerce.number().int().min(1),
+      })
+      .parse(req.body);
+
+    const { id, muestra } = await tx(async (c) => {
+      const { rows } = await c.query('SELECT * FROM premio WHERE id = $1 FOR UPDATE', [b.premioId]);
+      const premio = rows[0];
+      if (!premio) throw noEncontrado('Premio no encontrado.');
+      if (premio.stock_disponible < b.cantidad)
+        throw conflicto(`Solo quedan ${premio.stock_disponible} unidad(es) de "${premio.nombre}".`);
+
+      const candidatos = await presentes(c, b.dia);
+      if (!candidatos.length) throw invalido(`No hay presentes cargados para el día ${b.dia}.`);
+      if (candidatos.length < b.cantidad)
+        throw invalido(`Solo hay ${candidatos.length} presentes el día ${b.dia}; no se pueden elegir ${b.cantidad} ganadores distintos.`);
+
+      const ganadores = elegir(candidatos, b.cantidad);
+      const s = await c.query('INSERT INTO sorteo (premio_id, dia, cantidad, pool) VALUES ($1,$2,$3,$4) RETURNING id', [
+        b.premioId,
+        b.dia,
+        b.cantidad,
+        candidatos.length,
+      ]);
+      const sorteoId: number = s.rows[0].id;
+      await c.query(
+        `INSERT INTO ganador (sorteo_id, documento, nombre, orden)
+         SELECT $1, d, n, o FROM unnest($2::text[], $3::text[], $4::int[]) AS t(d, n, o)`,
+        [sorteoId, ganadores.map((g) => g.documento), ganadores.map((g) => g.nombre), ganadores.map((_, i) => i + 1)],
+      );
+      await c.query('UPDATE premio SET stock_disponible = stock_disponible - $2 WHERE id = $1', [b.premioId, b.cantidad]);
+      return { id: sorteoId, muestra: muestraAnimacion(candidatos) };
+    });
+
+    const sorteo = await detalleSorteo(pool, id);
+    emitir('sorteo:resultado', { sorteo, muestra });
+    emitir('premios:actualizados', (await pool.query(SQL_PREMIOS)).rows);
+    return sorteo;
+  });
+
+  /** Anula un sorteo completo y devuelve el stock. */
+  app.post('/api/sorteos/:id/anular', async (req) => {
+    const { id } = z.object({ id: z.coerce.number().int() }).parse(req.params);
+    await tx(async (c) => {
+      const { rows } = await c.query('SELECT * FROM sorteo WHERE id = $1 FOR UPDATE', [id]);
+      const s = rows[0];
+      if (!s) throw noEncontrado('Sorteo no encontrado.');
+      if (s.anulado) throw conflicto('El sorteo ya estaba anulado.');
+      await c.query('SELECT 1 FROM premio WHERE id = $1 FOR UPDATE', [s.premio_id]);
+      await c.query('UPDATE sorteo SET anulado = true, anulado_en = now() WHERE id = $1', [id]);
+      await c.query('UPDATE premio SET stock_disponible = stock_disponible + $2 WHERE id = $1', [s.premio_id, s.cantidad]);
+    });
+    emitir('sorteo:anulado', { id });
+    emitir('premios:actualizados', (await pool.query(SQL_PREMIOS)).rows);
+    return detalleSorteo(pool, id);
+  });
+
+  /**
+   * Reemplaza a un ganador que no está para recoger su premio: se sortea 1 persona
+   * entre los presentes del día, excluyendo a los ganadores (actuales y reemplazados) de ese mismo sorteo.
+   */
+  app.post('/api/ganadores/:id/reemplazar', async (req) => {
+    const { id } = z.object({ id: z.coerce.number().int() }).parse(req.params);
+    const r = await tx(async (c) => {
+      const { rows } = await c.query(
+        `SELECT g.*, s.dia, s.anulado FROM ganador g JOIN sorteo s ON s.id = g.sorteo_id WHERE g.id = $1 FOR UPDATE OF s, g`,
+        [id],
+      );
+      const g = rows[0];
+      if (!g) throw noEncontrado('Ganador no encontrado.');
+      if (g.anulado) throw conflicto('El sorteo está anulado.');
+      if (g.reemplazado) throw conflicto('Este ganador ya fue reemplazado.');
+
+      const excluir = new Set(
+        (await c.query<{ documento: string }>('SELECT documento FROM ganador WHERE sorteo_id = $1', [g.sorteo_id])).rows.map((x) => x.documento),
+      );
+      const candidatos = (await presentes(c, g.dia)).filter((p) => !excluir.has(p.documento));
+      if (!candidatos.length) throw invalido('No quedan presentes disponibles para reemplazar.');
+      const [nuevo] = elegir(candidatos, 1);
+      await c.query('UPDATE ganador SET reemplazado = true WHERE id = $1', [id]);
+      const ins = await c.query('INSERT INTO ganador (sorteo_id, documento, nombre, orden) VALUES ($1,$2,$3,$4) RETURNING id', [
+        g.sorteo_id,
+        nuevo.documento,
+        nuevo.nombre,
+        g.orden,
+      ]);
+      return { sorteoId: g.sorteo_id as number, anterior: { id, nombre: g.nombre as string }, nuevo: { id: ins.rows[0].id, ...nuevo, orden: g.orden }, muestra: muestraAnimacion(candidatos) };
+    });
+    const sorteo = await detalleSorteo(pool, r.sorteoId);
+    emitir('ganador:reemplazado', { sorteo, anterior: r.anterior, nuevo: r.nuevo, muestra: r.muestra });
+    return { sorteo, anterior: r.anterior, nuevo: r.nuevo };
+  });
+
+  app.get('/api/sorteos', async (req) => {
+    const q = z.object({ dia: z.coerce.number().int().optional() }).parse(req.query);
+    const { rows } = await pool.query(`SELECT id FROM sorteo ${q.dia ? 'WHERE dia = $1' : ''} ORDER BY id DESC`, q.dia ? [q.dia] : []);
+    return Promise.all(rows.map((r) => detalleSorteo(pool, r.id)));
+  });
+
+  /** Acta del sorteo en CSV (separador ";" y BOM para que Excel en español lo abra bien). */
+  app.get('/api/sorteos/export.csv', async (_req, reply) => {
+    const { rows } = await pool.query(
+      `SELECT s.id AS sorteo, s.dia, to_char(s.creado_en AT TIME ZONE 'America/Lima', 'DD/MM/YYYY HH24:MI:SS') AS fecha,
+              p.nombre AS premio, g.orden, g.nombre, g.documento,
+              CASE WHEN s.anulado THEN 'SORTEO ANULADO' WHEN g.reemplazado THEN 'REEMPLAZADO' ELSE 'GANADOR' END AS estado
+       FROM ganador g JOIN sorteo s ON s.id = g.sorteo_id JOIN premio p ON p.id = s.premio_id
+       ORDER BY s.id, g.orden, g.id`,
+    );
+    const esc = (v: unknown) => {
+      const s = String(v ?? '');
+      return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const cab = ['Sorteo', 'Día', 'Fecha y hora', 'Premio', 'Puesto', 'Nombre', 'Documento', 'Estado'];
+    const csv = '﻿' + [cab, ...rows.map((r) => [r.sorteo, r.dia, r.fecha, r.premio, r.orden, r.nombre, r.documento, r.estado])]
+      .map((l) => l.map(esc).join(';'))
+      .join('\r\n');
+    reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="acta-sorteo-fiis.csv"');
+    return csv;
+  });
+
+  /** Anuncia en la pantalla el premio que se va a sortear (antes de pulsar "Sortear"). */
+  app.post('/api/pantalla/anuncio', async (req) => {
+    const b = z.object({ premioId: z.coerce.number().int(), cantidad: z.coerce.number().int().min(1), dia: z.coerce.number().int() }).parse(req.body);
+    const { rows } = await pool.query('SELECT id, nombre, descripcion, stock_disponible AS "stockDisponible" FROM premio WHERE id = $1', [b.premioId]);
+    if (!rows[0]) throw noEncontrado('Premio no encontrado.');
+    const pres = await presentes(pool, b.dia);
+    emitir('pantalla:anuncio', { premio: rows[0], cantidad: b.cantidad, dia: b.dia, participantes: pres.length });
+    return { ok: true };
+  });
+
+  app.post('/api/pantalla/limpiar', async () => {
+    emitir('pantalla:limpiar');
+    return { ok: true };
+  });
+}
+
+/** Rutas públicas para la pantalla del proyector (solo lectura). */
+export async function rutasPantallaPublica(app: FastifyInstance, opts: { titulo: string }) {
+  app.get('/api/pantalla/estado', async () => {
+    const { rows } = await pool.query('SELECT id FROM sorteo WHERE NOT anulado ORDER BY id DESC LIMIT 1');
+    const ultimo = rows[0] ? await detalleSorteo(pool, rows[0].id) : null;
+    return { titulo: opts.titulo, ultimo };
+  });
+}
