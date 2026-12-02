@@ -3,6 +3,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, token } from '../lib/api';
 import { useConectado } from '../lib/socket';
+import { ModalesProvider } from '../ui/Modales';
 import { DiaContext, useDias, useSincronizacion } from './hooks';
 import { PaginaSorteo } from './Sorteo';
 import { PaginaAsistencia } from './Asistencia';
@@ -17,7 +18,11 @@ export function AdminLayout() {
     return () => window.removeEventListener('sesion-expirada', fuera);
   }, []);
   if (!sesion) return <Login onEntrar={() => setSesion(true)} />;
-  return <Panel onSalir={() => { token.borrar(); setSesion(false); }} />;
+  return (
+    <ModalesProvider>
+      <Panel onSalir={() => { token.borrar(); setSesion(false); }} />
+    </ModalesProvider>
+  );
 }
 
 function Login({ onEntrar }: { onEntrar: () => void }) {
@@ -41,9 +46,9 @@ function Login({ onEntrar }: { onEntrar: () => void }) {
   return (
     <main className="login">
       <form className="login-caja" onSubmit={enviar}>
-        <Boleto />
-        <h1>Sorteo del Ciclo de Conferencias FIIS</h1>
-        <p className="tenue">Ingresa el PIN de administración para gestionar la asistencia, los premios y los sorteos.</p>
+        <Logos />
+        <h1>Sorteo de premios</h1>
+        <p className="tenue">VIII Ciclo de Conferencias y Talleres FIIS 2026</p>
         <label className="campo">
           <span>PIN</span>
           <input type="password" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} autoComplete="current-password" />
@@ -79,11 +84,8 @@ function Panel({ onSalir }: { onSalir: () => void }) {
       <div className="admin">
         <header className="barra">
           <div className="marca">
-            <Boleto pequeno />
-            <div>
-              <strong>Sorteo FIIS</strong>
-              <span className="tenue">VIII Ciclo de Conferencias</span>
-            </div>
+            <img className="marca-logo" src="/logos/ciclo-viii.webp" alt="VIII Ciclo de Conferencias FIIS" />
+            <strong>Sorteo FIIS</strong>
           </div>
           <nav className="pestanas" aria-label="Secciones">
             <NavLink to="/admin/sorteo">Sortear</NavLink>
@@ -120,13 +122,13 @@ function Panel({ onSalir }: { onSalir: () => void }) {
   );
 }
 
-export function Boleto({ pequeno }: { pequeno?: boolean }) {
+/** Logos institucionales: UNAS, FIIS y VIII Ciclo de Conferencias. */
+export function Logos({ className = '' }: { className?: string }) {
   return (
-    <svg className={`logo-boleto ${pequeno ? 'pequeno' : ''}`} viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="2" y="7" width="28" height="18" rx="3" fill="var(--cian)" />
-      <circle cx="2" cy="16" r="4" fill="var(--fondo-logo, var(--fondo))" />
-      <circle cx="30" cy="16" r="4" fill="var(--fondo-logo, var(--fondo))" />
-      <path d="M11 9v14" stroke="var(--marino)" strokeWidth="1.6" strokeDasharray="2 2" />
-    </svg>
+    <div className={`logos ${className}`}>
+      <img src="/logos/unas.webp" alt="Universidad Nacional Agraria de la Selva" />
+      <img src="/logos/fiis.webp" alt="Facultad de Ingeniería en Informática y Sistemas" />
+      <img src="/logos/ciclo-viii.webp" alt="VIII Ciclo de Conferencias FIIS" />
+    </div>
   );
 }

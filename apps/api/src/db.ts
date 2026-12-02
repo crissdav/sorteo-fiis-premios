@@ -91,6 +91,19 @@ CREATE TABLE ganador (
 CREATE INDEX ganador_sorteo ON ganador (sorteo_id);
 `,
   },
+  {
+    id: 2,
+    sql: `
+-- Un premio con sorteos no se borra: se oculta y su historial se conserva.
+ALTER TABLE premio ADD COLUMN eliminado BOOLEAN NOT NULL DEFAULT false;
+
+-- Ajustes clave/valor (por ejemplo, hasta qué sorteo se limpió la pantalla).
+CREATE TABLE ajuste (
+  clave  TEXT PRIMARY KEY,
+  valor  TEXT NOT NULL
+);
+`,
+  },
 ];
 
 export async function migrar() {

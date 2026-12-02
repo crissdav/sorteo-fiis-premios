@@ -52,7 +52,7 @@ export async function rutasSorteos(app: FastifyInstance) {
     const { id, muestra } = await tx(async (c) => {
       const { rows } = await c.query('SELECT * FROM premio WHERE id = $1 FOR UPDATE', [b.premioId]);
       const premio = rows[0];
-      if (!premio) throw noEncontrado('Premio no encontrado.');
+      if (!premio || premio.eliminado) throw noEncontrado('Premio no encontrado.');
       if (premio.stock_disponible < b.cantidad)
         throw conflicto(`Solo quedan ${premio.stock_disponible} unidad(es) de "${premio.nombre}".`);
 
@@ -167,24 +167,32 @@ export async function rutasSorteos(app: FastifyInstance) {
   /** Anuncia en la pantalla el premio que se va a sortear (antes de pulsar "Sortear"). */
   app.post('/api/pantalla/anuncio', async (req) => {
     const b = z.object({ premioId: z.coerce.number().int(), cantidad: z.coerce.number().int().min(1), dia: z.coerce.number().int() }).parse(req.body);
-    const { rows } = await pool.query('SELECT id, nombre, descripcion, stock_disponible AS "stockDisponible" FROM premio WHERE id = $1', [b.premioId]);
+    const { rows } = await pool.query('SELECT id, nombre, descripcion, stock_disponible AS "stockDisponible" FROM premio WHERE id = $1 AND NOT eliminado', [b.premioId]);
     if (!rows[0]) throw noEncontrado('Premio no encontrado.');
     const pres = await presentes(pool, b.dia);
     emitir('pantalla:anuncio', { premio: rows[0], cantidad: b.cantidad, dia: b.dia, participantes: pres.length });
     return { ok: true };
   });
 
+  /** Deja la pantalla en espera. Persiste: si el proyector se recarga, no vuelve a mostrar el último sorteo. */
   app.post('/api/pantalla/limpiar', async () => {
-    emitir('pantalla:limpiar');
-    return { ok: true };
+    const { rows } = await pool.query(
+      `INSERT INTO ajuste (clave, valor) SELECT 'pantalla_limpia_hasta', COALESCE(MAX(id), 0)::text FROM sorteo
+       ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor RETURNING valor`,
+    );
+    const limpiaHasta = Number(rows[0].valor);
+    emitir('pantalla:limpiar', { limpiaHasta });
+    return { limpiaHasta };
   });
 }
 
 /** Rutas públicas para la pantalla del proyector (solo lectura). */
 export async function rutasPantallaPublica(app: FastifyInstance, opts: { titulo: string }) {
   app.get('/api/pantalla/estado', async () => {
-    const { rows } = await pool.query('SELECT id FROM sorteo WHERE NOT anulado ORDER BY id DESC LIMIT 1');
+    const aj = await pool.query(`SELECT valor FROM ajuste WHERE clave = 'pantalla_limpia_hasta'`);
+    const limpiaHasta = Number(aj.rows[0]?.valor ?? 0);
+    const { rows } = await pool.query('SELECT id FROM sorteo WHERE NOT anulado AND id > $1 ORDER BY id DESC LIMIT 1', [limpiaHasta]);
     const ultimo = rows[0] ? await detalleSorteo(pool, rows[0].id) : null;
-    return { titulo: opts.titulo, ultimo };
+    return { titulo: opts.titulo, ultimo, limpiaHasta };
   });
 }

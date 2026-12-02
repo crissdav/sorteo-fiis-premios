@@ -25,6 +25,7 @@ export function useSincronizacion() {
   useEvento('sorteo:anulado', sorteos);
   useEvento('ganador:reemplazado', sorteos);
   useEvento('asistencia:actualizada', asistencia);
+  useEvento('pantalla:limpiar', useCallback(() => qc.invalidateQueries({ queryKey: ['pantalla'] }), [qc]));
 }
 
 export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Ganador, Sorteo } from '../lib/api';
 import { useConectado, useEvento } from '../lib/socket';
+import { Logos } from '../admin/AdminLayout';
 
 type Estado =
   | { tipo: 'espera' }
@@ -108,14 +109,18 @@ export function Pantalla() {
   return (
     <div className="pantalla">
       <header className="pantalla-cab">
-        <span className="pantalla-evento">{titulo}</span>
+        <div className="pantalla-marca">
+          <Logos className="logos-pantalla" />
+          <span className="pantalla-evento">{titulo}</span>
+        </div>
         <BotonCompleta />
       </header>
 
       {estado.tipo === 'espera' && (
         <main className="escena espera">
+          <img className="espera-logo" src="/logos/ciclo-viii.webp" alt="" />
           <h1 className="titular">Sorteo de premios</h1>
-          <p className="bajada">Participan todas las personas registradas como presentes hoy.</p>
+          <p className="bajada">Participan las personas presentes hoy.</p>
         </main>
       )}
 

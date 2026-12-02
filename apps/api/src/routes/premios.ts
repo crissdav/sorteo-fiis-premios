@@ -1,14 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { pool, tx } from '../db.js';
-import { conflicto, invalido, noEncontrado } from '../lib/errores.js';
+import { invalido, noEncontrado } from '../lib/errores.js';
 import { emitir } from '../realtime.js';
 
 export const SQL_PREMIOS = `
   SELECT id, nombre, descripcion, stock_total AS "stockTotal", stock_disponible AS "stockDisponible",
          (stock_total - stock_disponible) AS entregados,
          EXISTS (SELECT 1 FROM sorteo s WHERE s.premio_id = premio.id) AS "tieneSorteos"
-  FROM premio ORDER BY id`;
+  FROM premio WHERE NOT eliminado ORDER BY id`;
 
 const cuerpo = z.object({
   nombre: z.string().trim().min(1, 'El nombre es obligatorio').max(120),
@@ -38,7 +38,7 @@ export async function rutasPremios(app: FastifyInstance) {
     const { id } = z.object({ id: z.coerce.number().int() }).parse(req.params);
     const b = cuerpo.partial().parse(req.body);
     await tx(async (c) => {
-      const { rows } = await c.query('SELECT * FROM premio WHERE id = $1 FOR UPDATE', [id]);
+      const { rows } = await c.query('SELECT * FROM premio WHERE id = $1 AND NOT eliminado FOR UPDATE', [id]);
       const p = rows[0];
       if (!p) throw noEncontrado('Premio no encontrado.');
       let total = p.stock_total;
@@ -61,11 +61,13 @@ export async function rutasPremios(app: FastifyInstance) {
     return { ok: true };
   });
 
+  /** Sin sorteos se borra; con sorteos se oculta para conservar el historial y el acta. */
   app.delete('/api/premios/:id', async (req) => {
     const { id } = z.object({ id: z.coerce.number().int() }).parse(req.params);
     const { rows } = await pool.query('SELECT 1 FROM sorteo WHERE premio_id = $1 LIMIT 1', [id]);
-    if (rows.length) throw conflicto('Este premio ya tiene sorteos registrados; no se puede eliminar (puedes poner su stock en lo ya entregado).');
-    const r = await pool.query('DELETE FROM premio WHERE id = $1', [id]);
+    const r = rows.length
+      ? await pool.query('UPDATE premio SET eliminado = true WHERE id = $1 AND NOT eliminado', [id])
+      : await pool.query('DELETE FROM premio WHERE id = $1', [id]);
     if (!r.rowCount) throw noEncontrado('Premio no encontrado.');
     await avisar();
     return { ok: true };
