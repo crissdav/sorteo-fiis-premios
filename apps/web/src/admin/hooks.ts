@@ -34,11 +34,5 @@ export function useSincronizacion() {
 
 export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
-/** "participaron 48 de 50 presentes" o "participaron los 50 presentes". */
-export const participacion = (participantes: number, presentes: number) =>
-  presentes > participantes
-    ? `participaron ${participantes} de ${presentes} presentes`
-    : presentes === 1 ? 'participó 1 presente' : `participaron los ${presentes} presentes`;
-
 export const hora = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima' });

@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Sorteo } from '../lib/api';
 import { useAvisar, useConfirmar } from '../ui/Modales';
 import type { Anuncio } from '../pantalla/Pantalla';
-import { hora, participacion, useDia, useDias, usePremios, useSorteos } from './hooks';
+import { ganadoresEntre } from '../lib/textos';
+import { hora, useDia, useDias, usePremios, useSorteos } from './hooks';
 import { Presentacion } from './Presentacion';
 
 export function PaginaSorteo() {
@@ -228,7 +229,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
       <div className="resultado-cab">
         <div>
           <strong className="resultado-premio">{sorteo.premio.nombre}</strong>
-          <span className="tenue">Día {sorteo.dia} · {hora(sorteo.creadoEn)} · {participacion(sorteo.pool, sorteo.presentes)}</span>
+          <span className="tenue">{ganadoresEntre(sorteo.cantidad, sorteo.pool, sorteo.presentes)} · Día {sorteo.dia}, {hora(sorteo.creadoEn)}</span>
         </div>
         {sorteo.anulado ? (
           <span className="etiqueta alerta">Anulado</span>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Ganador, Sorteo } from '../lib/api';
 import { useConectado, useEvento } from '../lib/socket';
 import { Logos } from '../admin/AdminLayout';
+import { detallePresentes, ganadoresEntre } from '../lib/textos';
 
 /** Escena de un sorteo: cuántos ganadores se ven y si la ruleta está girando. */
 export interface EscenaSorteoEstado {
@@ -183,11 +184,7 @@ export function EscenaAnuncio({ a, children }: { a: Anuncio; children?: React.Re
       <p className="detalle-anuncio">
         <strong>{a.cantidad}</strong> {a.cantidad === 1 ? 'ganador' : 'ganadores'} entre <strong>{a.participantes}</strong> {a.participantes === 1 ? 'participante' : 'participantes'}
       </p>
-      {!!a.presentes && a.presentes > a.participantes && (
-        <p className="bajada tenue-p nota-anuncio">
-          {a.presentes - a.participantes === 1 ? '1 presente ya ganó' : `${a.presentes - a.participantes} presentes ya ganaron`} este premio y no participa{a.presentes - a.participantes === 1 ? '' : 'n'}.
-        </p>
-      )}
+      {!!a.presentes && <p className="bajada tenue-p nota-anuncio">{detallePresentes(a.participantes, a.presentes)}</p>}
       {children}
     </main>
   );
@@ -208,8 +205,8 @@ export function EscenaSorteo({ e, nombreGiro }: { e: EscenaSorteoEstado; nombreG
           {e.sorteo.anulado
             ? 'Este sorteo fue anulado'
             : e.girando && !enReemplazo
-              ? `Sorteando ${n === 1 ? '1 ganador' : `${n} ganadores`} entre ${e.sorteo.pool} ${e.sorteo.pool === 1 ? 'participante' : 'participantes'}`
-              : n === 1 ? 'Ganador' : `${n} ganadores`}
+              ? `Sorteando ${ganadoresEntre(n, e.sorteo.pool, e.sorteo.presentes)}`
+              : ganadoresEntre(n, e.sorteo.pool, e.sorteo.presentes)}
         </span>
       </div>
 
