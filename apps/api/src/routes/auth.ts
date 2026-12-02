@@ -17,7 +17,7 @@ export async function rutasAuth(app: FastifyInstance) {
     if (!timingSafeEqual(hash(pin), hash(config.adminPin))) {
       const fallos = (reg?.fallos ?? 0) + 1;
       intentos.set(ip, { fallos, hasta: fallos >= 5 ? Date.now() + 60_000 : 0 });
-      throw new ErrorApp(401, 'PIN incorrecto.');
+      throw new ErrorApp(401, 'Contraseña incorrecta.');
     }
     intentos.delete(ip);
     const token = app.jwt.sign({ rol: 'admin' }, { expiresIn: '14h' });

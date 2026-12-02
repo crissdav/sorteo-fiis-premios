@@ -50,7 +50,7 @@ function Login({ onEntrar }: { onEntrar: () => void }) {
         <h1>Sorteo de premios</h1>
         <p className="tenue">VIII Ciclo de Conferencias y Talleres FIIS 2026</p>
         <label className="campo">
-          <span>PIN de acceso</span>
+          <span>Contraseña</span>
           <input type="password" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} autoComplete="current-password" />
         </label>
         {error && <p className="error" role="alert">{error}</p>}

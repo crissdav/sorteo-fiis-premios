@@ -31,7 +31,7 @@ app.decorate('autenticar', async (req: FastifyRequest) => {
   try {
     await req.jwtVerify();
   } catch {
-    throw new ErrorApp(401, 'Tu sesión expiró. Vuelve a ingresar el PIN.');
+    throw new ErrorApp(401, 'Tu sesión expiró. Vuelve a ingresar la contraseña.');
   }
 });
 
