@@ -6,6 +6,9 @@ import { elegir } from '../lib/random.js';
 import { emitir, pantallasConectadas } from '../realtime.js';
 import { SQL_PREMIOS } from './premios.js';
 
+/** Clave del bloqueo de PostgreSQL que serializa sorteos y reemplazos. */
+const BLOQUEO_SORTEOS = 20261202;
+
 interface Persona {
   documento: string;
   nombre: string;
@@ -21,19 +24,18 @@ async function presentes(c: Tx | typeof pool, dia: number): Promise<Persona[]> {
 }
 
 /**
- * Presentes del día que aún no ganaron este premio. Una persona no gana dos veces el mismo premio,
- * pero sí participa por premios distintos. No cuentan los sorteos anulados ni los ganadores reemplazados
- * (no estaban para recogerlo).
+ * Presentes del día que aún no ganaron ningún premio: cada persona gana como máximo un premio en todo el evento
+ * (en cualquier día). No cuentan los sorteos anulados ni los ganadores reemplazados (no estaban para recogerlo).
  */
-async function elegibles(c: Tx | typeof pool, dia: number, premioId: number): Promise<Persona[]> {
+async function elegibles(c: Tx | typeof pool, dia: number): Promise<Persona[]> {
   const { rows } = await c.query<Persona>(
     `SELECT p.documento, p.nombre FROM asistencia a JOIN participante p ON p.documento = a.documento
      WHERE a.dia = $1 AND a.estado = 'PRESENTE'
        AND NOT EXISTS (
          SELECT 1 FROM ganador g JOIN sorteo s ON s.id = g.sorteo_id
-         WHERE s.premio_id = $2 AND NOT s.anulado AND NOT g.reemplazado AND g.documento = p.documento)
+         WHERE NOT s.anulado AND NOT g.reemplazado AND g.documento = p.documento)
      ORDER BY p.documento`,
-    [dia, premioId],
+    [dia],
   );
   return rows;
 }
@@ -68,6 +70,8 @@ export async function rutasSorteos(app: FastifyInstance) {
       .parse(req.body);
 
     const { id, muestra } = await tx(async (c) => {
+      // Un sorteo a la vez: así dos sorteos simultáneos (aunque sean de premios distintos) no eligen a la misma persona
+      await c.query('SELECT pg_advisory_xact_lock($1)', [BLOQUEO_SORTEOS]);
       const { rows } = await c.query('SELECT * FROM premio WHERE id = $1 FOR UPDATE', [b.premioId]);
       const premio = rows[0];
       if (!premio || premio.eliminado) throw noEncontrado('Premio no encontrado.');
@@ -78,13 +82,13 @@ export async function rutasSorteos(app: FastifyInstance) {
             : `Solo quedan ${premio.stock_disponible} unidades de "${premio.nombre}".`,
         );
 
-      const candidatos = await elegibles(c, b.dia, b.premioId);
+      const candidatos = await elegibles(c, b.dia);
       if (!candidatos.length) {
         const hay = (await presentes(c, b.dia)).length;
-        throw invalido(hay ? `Todos los presentes del día ${b.dia} ya ganaron "${premio.nombre}".` : `No hay presentes cargados para el día ${b.dia}.`);
+        throw invalido(hay ? `Todos los presentes del día ${b.dia} ya ganaron un premio.` : `No hay presentes cargados para el día ${b.dia}.`);
       }
       if (candidatos.length < b.cantidad)
-        throw invalido(`Solo ${candidatos.length} presentes aún no ganaron "${premio.nombre}". Elige como máximo ${candidatos.length} ganadores.`);
+        throw invalido(`Solo ${candidatos.length} presentes aún no ganaron ningún premio. Elige como máximo ${candidatos.length} ganadores.`);
 
       const ganadores = elegir(candidatos, b.cantidad);
       const totalPresentes = (await presentes(c, b.dia)).length;
@@ -131,7 +135,7 @@ export async function rutasSorteos(app: FastifyInstance) {
 
   /**
    * Reemplaza a un ganador que no está para recoger su premio: se sortea 1 persona entre los presentes
-   * que aún no ganaron ese premio, excluyendo también a los reemplazados de ese mismo sorteo.
+   * que aún no ganaron ningún premio, excluyendo también a los reemplazados de ese mismo sorteo.
    */
   app.post('/api/ganadores/:id/reemplazar', async (req) => {
     const { id } = z.object({ id: z.coerce.number().int() }).parse(req.params);
@@ -144,14 +148,13 @@ export async function rutasSorteos(app: FastifyInstance) {
       if (!g) throw noEncontrado('Ganador no encontrado.');
       if (g.anulado) throw conflicto('Este sorteo está anulado.');
       if (g.reemplazado) throw conflicto('Este ganador ya fue reemplazado.');
-      // Bloquea el premio: evita que un sorteo simultáneo del mismo premio elija a la misma persona
-      await c.query('SELECT 1 FROM premio WHERE id = $1 FOR UPDATE', [g.premio_id]);
+      await c.query('SELECT pg_advisory_xact_lock($1)', [BLOQUEO_SORTEOS]);
 
       const excluir = new Set(
         (await c.query<{ documento: string }>('SELECT documento FROM ganador WHERE sorteo_id = $1', [g.sorteo_id])).rows.map((x) => x.documento),
       );
-      const candidatos = (await elegibles(c, g.dia, g.premio_id)).filter((p) => !excluir.has(p.documento));
-      if (!candidatos.length) throw invalido('Todos los presentes ya ganaron este premio; no hay a quién sortear.');
+      const candidatos = (await elegibles(c, g.dia)).filter((p) => !excluir.has(p.documento));
+      if (!candidatos.length) throw invalido('Todos los presentes ya ganaron un premio; no hay a quién sortear.');
       const [nuevo] = elegir(candidatos, 1);
       await c.query('UPDATE ganador SET reemplazado = true WHERE id = $1', [id]);
       const ins = await c.query('INSERT INTO ganador (sorteo_id, documento, nombre, orden) VALUES ($1,$2,$3,$4) RETURNING id', [
@@ -167,10 +170,10 @@ export async function rutasSorteos(app: FastifyInstance) {
     return { sorteo, anterior: r.anterior, nuevo: r.nuevo, muestra: r.muestra };
   });
 
-  /** Cuántos presentes pueden ganar este premio (los que aún no lo ganaron). */
+  /** Cuántos presentes del día pueden ganar (los que aún no ganaron ningún premio). */
   app.get('/api/elegibles', async (req) => {
-    const q = z.object({ premioId: z.coerce.number().int(), dia: z.coerce.number().int() }).parse(req.query);
-    return { elegibles: (await elegibles(pool, q.dia, q.premioId)).length, presentes: (await presentes(pool, q.dia)).length };
+    const q = z.object({ dia: z.coerce.number().int() }).parse(req.query);
+    return { elegibles: (await elegibles(pool, q.dia)).length, presentes: (await presentes(pool, q.dia)).length };
   });
 
   app.get('/api/sorteos', async (req) => {
@@ -205,7 +208,7 @@ export async function rutasSorteos(app: FastifyInstance) {
     const b = z.object({ premioId: z.coerce.number().int(), cantidad: z.coerce.number().int().min(1), dia: z.coerce.number().int() }).parse(req.body);
     const { rows } = await pool.query('SELECT id, nombre, descripcion, stock_disponible AS "stockDisponible" FROM premio WHERE id = $1 AND NOT eliminado', [b.premioId]);
     if (!rows[0]) throw noEncontrado('Premio no encontrado.');
-    const participantes = (await elegibles(pool, b.dia, b.premioId)).length;
+    const participantes = (await elegibles(pool, b.dia)).length;
     const totalPresentes = (await presentes(pool, b.dia)).length;
     const anuncio = { premio: rows[0], cantidad: b.cantidad, dia: b.dia, participantes, presentes: totalPresentes };
     await pool.query(

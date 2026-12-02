@@ -51,7 +51,7 @@ flowchart LR
 - **Lectura automática del PDF** de asistencia de la plataforma del Ciclo, sin OCR ni copiar a mano. Usa el DNI como identificador único y avisa si algo no cuadra (filas faltantes, documentos repetidos, diferencias con el resumen).
 - **Un sorteo por día.** Cada día del evento tiene su propio PDF y su propia lista de presentes.
 - **Stock general por premio.** Se descuenta en cada sorteo dentro de una transacción, así ni dos clics simultáneos pueden sobrepasarlo.
-- **Un premio por persona.** Nadie gana dos veces el mismo premio, pero sí puede ganar premios distintos.
+- **Un premio por persona.** Cada persona gana como máximo un premio en todo el evento; quien ya ganó no vuelve a participar.
 - **Reemplazar a un ganador ausente** con el botón *“No está, volver a sortear”*, sin alterar el stock.
 - **Anular un sorteo** devuelve sus unidades al stock.
 - **Pantalla para el proyector** sincronizada en tiempo real, en pantalla completa y con el documento parcialmente oculto (`Doc. ••••5610`).
@@ -64,11 +64,10 @@ flowchart LR
 |---|---|
 | Quién participa | Las personas en estado *Presente* en el PDF del día elegido |
 | Ganadores en un mismo sorteo | Siempre personas distintas |
-| Mismo premio | Una persona no lo gana dos veces, aunque se sortee en varias rondas |
-| Premios distintos | Una persona puede ganar varios premios diferentes |
+| Un premio por persona | Quien ya ganó un premio (cualquier premio, cualquier día) no participa en los siguientes sorteos |
 | Stock | Cada sorteo descuenta la cantidad sorteada; no se puede pedir más de lo disponible |
-| Anular sorteo | Devuelve la cantidad al stock |
-| Ganador ausente | Se sortea a otra persona presente que aún no ganó ese premio; quien no estaba puede volver a participar por él |
+| Anular sorteo | Devuelve la cantidad al stock y sus ganadores vuelven a participar |
+| Ganador ausente | Se sortea a otra persona presente que aún no ganó ningún premio; quien no estaba puede volver a participar |
 | Volver a subir el PDF de un día | Reemplaza la asistencia de ese día; los sorteos ya hechos se conservan |
 | Aleatoriedad | `crypto.randomInt` + Fisher-Yates en el servidor; el navegador no decide quién gana |
 
