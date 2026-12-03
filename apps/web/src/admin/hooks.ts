@@ -3,6 +3,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Dia, type Premio, type Sorteo } from '../lib/api';
 import { useEvento } from '../lib/socket';
 
+/** Hay una sola lista de asistencia vigente (internamente, la lista 1): subir un PDF nuevo la reemplaza. */
+export const LISTA = 1;
+
 export const DiaContext = createContext<{ dia: number | null; setDia: (d: number) => void }>({ dia: null, setDia: () => {} });
 export const useDia = () => useContext(DiaContext);
 

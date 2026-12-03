@@ -145,6 +145,12 @@ input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var
 .selector-dia { grid-area: dia; display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
 .selector-dia > span { color: var(--sobre-oscuro); }
 .selector-dia select { flex: 1; min-height: 2.6rem; padding-block: 0.3rem; color: var(--tinta); }
+/* Indicador de la lista vigente en la barra (antes era el selector de día) */
+.resumen-lista {
+  justify-self: start; padding: 0.35rem 0.9rem; border-radius: 999px; white-space: nowrap;
+  background: rgba(255, 255, 255, 0.1); color: var(--sobre-oscuro); font-weight: 600; font-size: 0.92rem;
+}
+div.dia-tarjeta { cursor: default; }
 .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--alerta); flex: none; margin-inline: 0.25rem; }
 .punto.ok { background: #3fd0b4; }
 

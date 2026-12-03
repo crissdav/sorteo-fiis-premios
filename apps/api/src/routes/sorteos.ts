@@ -85,7 +85,7 @@ export async function rutasSorteos(app: FastifyInstance) {
       const candidatos = await elegibles(c, b.dia);
       if (!candidatos.length) {
         const hay = (await presentes(c, b.dia)).length;
-        throw invalido(hay ? `Todos los presentes del día ${b.dia} ya ganaron un premio.` : `No hay presentes cargados para el día ${b.dia}.`);
+        throw invalido(hay ? 'Todos los presentes ya ganaron un premio.' : 'Aún no hay una lista de asistencia cargada.');
       }
       if (candidatos.length < b.cantidad)
         throw invalido(`Solo ${candidatos.length} presentes aún no ganaron ningún premio. Elige como máximo ${candidatos.length} ganadores.`);
@@ -195,8 +195,8 @@ export async function rutasSorteos(app: FastifyInstance) {
       const s = String(v ?? '');
       return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const cab = ['Sorteo', 'Día', 'Fecha y hora', 'Premio', 'Puesto', 'Nombre', 'Documento', 'Estado'];
-    const csv = '﻿' + [cab, ...rows.map((r) => [r.sorteo, r.dia, r.fecha, r.premio, r.orden, r.nombre, r.documento, r.estado])]
+    const cab = ['Sorteo', 'Fecha y hora', 'Premio', 'Puesto', 'Nombre', 'Documento', 'Estado'];
+    const csv = '﻿' + [cab, ...rows.map((r) => [r.sorteo, r.fecha, r.premio, r.orden, r.nombre, r.documento, r.estado])]
       .map((l) => l.map(esc).join(';'))
       .join('\r\n');
     reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="acta-sorteo-fiis.csv"');

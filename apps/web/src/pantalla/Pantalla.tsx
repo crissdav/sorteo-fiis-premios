@@ -17,7 +17,7 @@ export interface Anuncio {
   descripcion: string | null;
   cantidad: number;
   participantes: number; // presentes que aún no ganaron ningún premio
-  presentes?: number; // asistentes del día
+  presentes?: number; // asistentes de la lista vigente
   dia: number;
 }
 
