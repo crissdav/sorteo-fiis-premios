@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Participante, type VistaPrevia } from '../lib/api';
-import { hora, plural, useDia, useDias } from './hooks';
+import { hora, LISTA, plural, useDia, useDias } from './hooks';
 
 export function PaginaAsistencia() {
   const [previa, setPrevia] = useState<VistaPrevia | null>(null);
   return (
     <div className="pila">
       {previa ? <Revision previa={previa} onCerrar={() => setPrevia(null)} /> : <Subida onLeido={setPrevia} />}
-      <DiasCargados />
+      <ListaActual />
       <ListaParticipantes />
     </div>
   );
@@ -62,18 +62,16 @@ function Subida({ onLeido }: { onLeido: (p: VistaPrevia) => void }) {
 function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => void }) {
   const qc = useQueryClient();
   const { data: dias } = useDias();
-  const { setDia } = useDia();
-  const [dia, setDiaLocal] = useState<number>(previa.dia ?? 1);
   const [soloPresentes, setSoloPresentes] = useState(true);
   const [error, setError] = useState('');
-  const existente = dias?.find((d) => d.dia === dia);
+  const existente = dias?.find((d) => d.dia === LISTA);
 
   const confirmar = useMutation({
-    mutationFn: () => api<{ dia: number; presentes: number }>(`/api/importaciones/${previa.id}/confirmar`, { body: { dia } }),
-    onSuccess: (r) => {
+    mutationFn: () => api<{ dia: number; presentes: number }>(`/api/importaciones/${previa.id}/confirmar`, { body: { dia: LISTA } }),
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['dias'] });
       qc.invalidateQueries({ queryKey: ['participantes'] });
-      setDia(r.dia);
+      qc.invalidateQueries({ queryKey: ['elegibles'] });
       onCerrar();
     },
     onError: (e: Error) => setError(e.message),
@@ -130,21 +128,14 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
       )}
 
       <div className="fila-confirmar">
-        <label className="campo corto">
-          <span>Día del evento</span>
-          <select value={dia} onChange={(e) => setDiaLocal(Number(e.target.value))}>
-            {[1, 2, 3, 4, 5].map((d) => <option key={d} value={d}>Día {d}</option>)}
-          </select>
-        </label>
         <p className="tenue crece">
-          {previa.dia === null ? 'El PDF no indica el día; elígelo. ' : ''}
           {existente
-            ? `Reemplazará la asistencia del día ${dia} (${existente.presentes} presentes, ${existente.archivo}). Los sorteos ya hechos se conservan.`
-            : `Se usará como asistencia del día ${dia}.`}
+            ? `Reemplazará la lista actual (${existente.presentes} presentes, ${existente.archivo}). Los sorteos hechos se conservan y quienes ya ganaron no vuelven a participar.`
+            : 'Será la lista de participantes del sorteo.'}
         </p>
         <button className="btn texto" onClick={() => descartar.mutate()} disabled={descartar.isPending || confirmar.isPending}>Descartar</button>
         <button className="btn primario grande" onClick={() => confirmar.mutate()} disabled={confirmar.isPending}>
-          {confirmar.isPending ? 'Guardando…' : `Usar para el día ${dia}`}
+          {confirmar.isPending ? 'Guardando…' : 'Usar esta lista'}
         </button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -178,20 +169,18 @@ function Revision({ previa, onCerrar }: { previa: VistaPrevia; onCerrar: () => v
   );
 }
 
-function DiasCargados() {
+function ListaActual() {
   const { data: dias } = useDias();
-  const { dia, setDia } = useDia();
-  if (!dias?.length) return null;
+  const lista = dias?.find((d) => d.dia === LISTA);
+  if (!lista) return null;
   return (
     <section className="dias">
-      {dias.map((d) => (
-        <button key={d.dia} className={`dia-tarjeta ${d.dia === dia ? 'activo' : ''}`} onClick={() => setDia(d.dia)} aria-pressed={d.dia === dia}>
-          <span className="dia-num">Día {d.dia}</span>
-          <span className="dia-presentes">{d.presentes}</span>
-          <span className="tenue">presentes de {d.total} · {d.fecha ?? ''}</span>
-          <span className="tenue pequeno">{d.archivo} · cargado {hora(d.confirmadaEn)}</span>
-        </button>
-      ))}
+      <div className="dia-tarjeta activo">
+        <span className="dia-num">Lista actual</span>
+        <span className="dia-presentes">{lista.presentes}</span>
+        <span className="tenue">presentes de {lista.total}{lista.fecha ? ` · ${lista.fecha}` : ''}</span>
+        <span className="tenue pequeno">{lista.archivo} · cargado {hora(lista.confirmadaEn)}</span>
+      </div>
     </section>
   );
 }
@@ -216,7 +205,7 @@ function ListaParticipantes() {
   return (
     <section className="panel">
       <div className="cab-seccion">
-        <h2>Participantes del día {dia}</h2>
+        <h2>Participantes</h2>
         <div className="filtros">
           <input type="search" placeholder="Buscar por nombre o DNI" value={buscar} onChange={(e) => setBuscar(e.target.value)} aria-label="Buscar participante" />
           <select value={estado} onChange={(e) => setEstado(e.target.value)} aria-label="Filtrar por asistencia">

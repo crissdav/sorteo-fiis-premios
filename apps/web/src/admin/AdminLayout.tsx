@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, token } from '../lib/api';
 import { useConectado } from '../lib/socket';
 import { ModalesProvider } from '../ui/Modales';
-import { DiaContext, useDias, useSincronizacion } from './hooks';
+import { DiaContext, LISTA, useDias, useSincronizacion } from './hooks';
 import { useInactividad } from './sesion';
 import { PaginaSorteo } from './Sorteo';
 import { PaginaAsistencia } from './Asistencia';
@@ -74,19 +74,12 @@ function Panel({ onSalir }: { onSalir: (motivo: 'inactividad' | 'salir') => void
   const qc = useQueryClient();
   const conectado = useConectado();
   const { data: dias } = useDias();
-  const [dia, setDiaState] = useState<number | null>(() => Number(localStorage.getItem('sorteo-fiis-dia')) || null);
-  const setDia = (d: number) => {
-    localStorage.setItem('sorteo-fiis-dia', String(d));
-    setDiaState(d);
-    qc.invalidateQueries({ queryKey: ['participantes'] });
-  };
-  // Si no hay día elegido, usar el último día cargado.
-  useEffect(() => {
-    if (dias?.length && (dia === null || !dias.some((d) => d.dia === dia))) setDia(dias[dias.length - 1].dia);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dias]);
+  // Una sola lista de asistencia vigente: subir un PDF nuevo la reemplaza
+  const lista = dias?.find((d) => d.dia === LISTA);
+  const dia = lista ? LISTA : null;
+  const setDia = () => qc.invalidateQueries({ queryKey: ['participantes'] });
+  useEffect(() => localStorage.removeItem('sorteo-fiis-dia'), []); // preferencia de versiones anteriores
 
-  const opcionesDia = dias?.length ? dias : [];
   return (
     <DiaContext.Provider value={{ dia, setDia }}>
       <div className="admin">
@@ -102,15 +95,7 @@ function Panel({ onSalir }: { onSalir: (motivo: 'inactividad' | 'salir') => void
             <NavLink to="/admin/asistencia"><Icono d={ICONOS.asistencia} />Asistencia</NavLink>
             <NavLink to="/admin/historial"><Icono d={ICONOS.historial} />Historial</NavLink>
           </nav>
-          <label className="selector-dia">
-            <span>Día</span>
-            <select value={dia ?? ''} onChange={(e) => setDia(Number(e.target.value))} disabled={!opcionesDia.length}>
-              {!opcionesDia.length && <option value="">Sin asistencia cargada</option>}
-              {opcionesDia.map((d) => (
-                <option key={d.dia} value={d.dia}>Día {d.dia} · {d.presentes} presentes</option>
-              ))}
-            </select>
-          </label>
+          <span className="selector-dia resumen-lista">{lista ? `${lista.presentes} presentes` : 'Sin lista de asistencia'}</span>
           <div className="barra-der">
             <span className={`punto ${conectado ? 'ok' : ''}`} title={conectado ? 'Conectado en tiempo real' : 'Sin conexión en tiempo real'} />
             <button className="btn texto boton-icono" onClick={() => onSalir('salir')} aria-label="Salir">
@@ -124,7 +109,7 @@ function Panel({ onSalir }: { onSalir: (motivo: 'inactividad' | 'salir') => void
             <Route path="premios" element={<PaginaPremios />} />
             <Route path="asistencia" element={<PaginaAsistencia />} />
             <Route path="historial" element={<PaginaHistorial />} />
-            <Route path="*" element={<Navigate to={dias && !dias.length ? 'asistencia' : 'sorteo'} replace />} />
+            <Route path="*" element={<Navigate to={dias && !lista ? 'asistencia' : 'sorteo'} replace />} />
           </Routes>
         </main>
       </div>

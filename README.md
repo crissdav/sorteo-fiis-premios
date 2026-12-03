@@ -49,7 +49,7 @@ flowchart LR
 ## Características
 
 - **Lectura automática del PDF** de asistencia de la plataforma del Ciclo, sin OCR ni copiar a mano. Usa el DNI como identificador único y avisa si algo no cuadra (filas faltantes, documentos repetidos, diferencias con el resumen).
-- **Un sorteo por día.** Cada día del evento tiene su propio PDF y su propia lista de presentes.
+- **Una sola lista vigente.** Subir un PDF nuevo reemplaza la lista de presentes; los sorteos y ganadores anteriores se conservan.
 - **Stock general por premio.** Se descuenta en cada sorteo dentro de una transacción, así ni dos clics simultáneos pueden sobrepasarlo.
 - **Un premio por persona.** Cada persona gana como máximo un premio en todo el evento; quien ya ganó no vuelve a participar.
 - **Reemplazar a un ganador ausente** con el botón *“No está, volver a sortear”*, sin alterar el stock.
@@ -68,7 +68,7 @@ flowchart LR
 | Stock | Cada sorteo descuenta la cantidad sorteada; no se puede pedir más de lo disponible |
 | Anular sorteo | Devuelve la cantidad al stock y sus ganadores vuelven a participar |
 | Ganador ausente | Se sortea a otra persona presente que aún no ganó ningún premio; quien no estaba puede volver a participar |
-| Volver a subir el PDF de un día | Reemplaza la asistencia de ese día; los sorteos ya hechos se conservan |
+| Subir un PDF nuevo | Reemplaza la lista vigente; los sorteos hechos se conservan y quienes ya ganaron siguen sin participar |
 | Aleatoriedad | `crypto.randomInt` + Fisher-Yates en el servidor; el navegador no decide quién gana |
 
 ## Arquitectura
@@ -141,7 +141,7 @@ ganador      (id, sorteo_id → sorteo, documento, nombre, orden, reemplazado)
 | POST | `/api/auth/login` | Ingresa con el PIN y devuelve un token |
 | POST | `/api/importaciones` | Sube el PDF y devuelve la vista previa |
 | POST | `/api/importaciones/:id/confirmar` | Usa esa asistencia para el día |
-| GET | `/api/dias` · `/api/participantes` | Resumen por día y lista de participantes |
+| GET | `/api/dias` · `/api/participantes` | Resumen de la lista vigente y sus participantes |
 | GET/POST/PATCH/DELETE | `/api/premios` | Gestión de premios y stock |
 | POST | `/api/sorteos` | Sortea `{ premioId, cantidad, dia }` |
 | POST | `/api/sorteos/:id/anular` | Anula y devuelve el stock |
@@ -195,7 +195,7 @@ docker compose up -d --build
 ## Uso durante el evento
 
 1. En la laptop conectada al proyector entra a `https://TU-DOMINIO/admin` con el PIN.
-2. **Asistencia** → sube el PDF del día → verifica que los presentes coincidan con el resumen → **Usar para el día N**.
+2. **Asistencia** → sube el PDF → verifica que los presentes coincidan con el resumen → **Usar esta lista**. Para el segundo día, sube el PDF nuevo: reemplaza la lista y quienes ya ganaron no vuelven a participar.
 3. **Premios** → agrega cada premio con su cantidad.
 4. **Sortear** → elige el premio y la cantidad → **Sortear**. Se abre la presentación: pulsa **Pantalla completa** y luego **¡Sortear!**. Al terminar, **Listo** muestra el resultado en el panel.
 5. Si un ganador no está, pulsa **No está**: el reemplazo también se presenta en pantalla completa.

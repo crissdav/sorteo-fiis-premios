@@ -45,7 +45,7 @@ export function PaginaSorteo() {
   }, [maximo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const actual: Sorteo | undefined = useMemo(
-    () => sorteos?.find((s) => s.dia === dia && s.id > (pantalla?.limpiaHasta ?? 0)),
+    () => sorteos?.find((s) => s.id > (pantalla?.limpiaHasta ?? 0)),
     [sorteos, dia, pantalla],
   );
 
@@ -95,7 +95,7 @@ export function PaginaSorteo() {
     return (
       <section className="vacio">
         <h2>Primero carga la asistencia</h2>
-        <p>Sube el reporte de asistencia del día: solo participan quienes figuran como presentes.</p>
+        <p>Sube el reporte de asistencia en PDF: solo participan quienes figuran como presentes.</p>
         <Link className="btn primario grande" to="/admin/asistencia">Cargar asistencia</Link>
       </section>
     );
@@ -229,7 +229,7 @@ export function ResultadoSorteo({ sorteo }: { sorteo: Sorteo }) {
       <div className="resultado-cab">
         <div>
           <strong className="resultado-premio">{sorteo.premio.nombre}</strong>
-          <span className="tenue">{ganadoresEntre(sorteo.cantidad, sorteo.pool, sorteo.presentes)} · Día {sorteo.dia}, {hora(sorteo.creadoEn)}</span>
+          <span className="tenue">{ganadoresEntre(sorteo.cantidad, sorteo.pool, sorteo.presentes)} · {hora(sorteo.creadoEn)}</span>
         </div>
         {sorteo.anulado ? (
           <span className="etiqueta alerta">Anulado</span>
